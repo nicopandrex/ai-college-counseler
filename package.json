@@ -4,7 +4,8 @@
   "scripts": {
     "setup": "uv sync && npm --prefix web install",
     "dev": "concurrently -k -n api,web -c blue,green \"uv run planner-api\" \"npm --prefix web run dev\"",
-    "test": "uv run pytest -q && npm --prefix web test"
+    "test": "uv run pytest -q && npm --prefix web test",
+    "share": "npm --prefix web run build && concurrently -k -n api,web,link -c blue,green,magenta \"uv run planner-api\" \"npm --prefix web start\" \"node scripts/tunnel.mjs\""
   },
   "devDependencies": {
     "concurrently": "9.1.2"

@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Canvas } from "@/components/Canvas";
 import { Catalog } from "@/components/Catalog";
 import { Chat, type Line } from "@/components/Chat";
-import { Doodle } from "@/components/palette";
-import { dropRule, sendMessage, startSession, type Turn, type View } from "@/lib/api";
+import { Doodle, type DoodleKind } from "@/components/palette";
+import { dropRule, sendMessage, startSample, startSession, type Turn, type View } from "@/lib/api";
 import { termName } from "@/lib/format";
 
 /** Wire coil between two planner pages. */
@@ -22,6 +22,22 @@ function Spiral() {
   );
 }
 
+/** Phones show one page at a time (tabs at the bottom); from `lg` up, plan and chat sit side
+ * by side as before. */
+type Pane = "plan" | "chat";
+
+function useDesktop(): boolean {
+  const [desktop, setDesktop] = useState(true);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const update = () => setDesktop(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return desktop;
+}
+
 export default function Home() {
   const [session, setSession] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
@@ -30,6 +46,9 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState(0);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [pane, setPane] = useState<Pane>("chat");
+  const [unread, setUnread] = useState<Pane | null>(null); // a phone tab with news not yet seen
+  const desktop = useDesktop();
 
   async function run(work: () => Promise<Turn & { id?: string }>, said?: string) {
     setBusy(true);
@@ -39,9 +58,13 @@ export default function Home() {
       const turn = await work();
       if (turn.id) setSession(turn.id);
       // stay on the plan being edited; back to the first one only when the plans changed
-      if (JSON.stringify(turn.view.schedules) !== JSON.stringify(view?.schedules)) setPicked(0);
+      const plansChanged = JSON.stringify(turn.view.schedules) !== JSON.stringify(view?.schedules);
+      if (plansChanged) setPicked(0);
       setView(turn.view);
       setLines((l) => [...l, { who: "planner", text: turn.reply }]);
+      // on a phone, flag the other tab when something new landed there
+      if (pane === "plan") setUnread("chat");
+      else if (plansChanged && turn.view.schedules.length > 0) setUnread("plan");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -50,7 +73,14 @@ export default function Home() {
   }
 
   if (!session || !view) {
-    return <Upload busy={busy} error={error} onFile={(file) => void run(() => startSession(file))} />;
+    return (
+      <Upload
+        busy={busy}
+        error={error}
+        onFile={(file) => void run(() => startSession(file))}
+        onSample={() => void run(startSample)}
+      />
+    );
   }
 
   const index = Math.min(picked, Math.max(view.schedules.length - 1, 0));
@@ -59,29 +89,57 @@ export default function Home() {
   const scheduled = new Set(view.schedules[index]?.sections.map((s) => s.course) ?? []);
   const facts = view.facts;
 
+  const show = (p: Pane) => {
+    setCatalogOpen(false);
+    setPane(p);
+    if (unread === p) setUnread(null);
+  };
+  const catalog = (
+    <aside
+      id="catalog"
+      aria-hidden={!catalogOpen}
+      className={`ruled z-30 border-ink transition-[transform,visibility] duration-300 ease-out ${
+        desktop
+          ? "absolute inset-y-0 left-0 w-[430px] max-w-full border-r-2"
+          : "fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] border-b-2"
+      } ${catalogOpen ? "visible translate-x-0 shadow-[8px_0_0_rgba(39,48,74,0.10)]" : "invisible -translate-x-full"}`}
+      style={{ backgroundImage: "linear-gradient(transparent calc(1.75rem - 1px), #CFDDEB calc(1.75rem - 1px))" }}
+    >
+      <Catalog
+        session={session}
+        open={catalogOpen}
+        busy={busy}
+        scheduled={scheduled}
+        onClose={() => setCatalogOpen(false)}
+        onAdd={(c) => send(`Add ${c.code} to my schedule`)}
+      />
+    </aside>
+  );
+
   return (
-    <div className="flex h-screen flex-col bg-desk">
-      <header className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 px-6 pb-2 pt-3">
-        <div className="flex items-center gap-2">
-          <Doodle kind="star" className="h-7 w-7 text-pen-red" strokeWidth={2} />
-          <h1 className="font-marker text-4xl font-bold leading-none">
+    <div className="flex h-[100dvh] flex-col bg-desk">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-3 pb-2 pt-2 sm:gap-x-6 sm:px-6 sm:pt-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Doodle kind="star" className="h-6 w-6 text-pen-red sm:h-7 sm:w-7" strokeWidth={2} />
+          <h1 className="font-marker text-2xl font-bold leading-none sm:text-4xl">
             My <span className="scribble-underline">{termName(view.term)}</span> Planner
           </h1>
         </div>
         {facts.credits_earned !== null && (
           <span
-            className="sketch sketch-thin bg-hl-green px-3 py-0.5"
+            className="sketch sketch-thin bg-hl-green px-2 py-0.5 text-sm sm:px-3 sm:text-base"
             style={{ transform: "rotate(-1.5deg)" }}
           >
-            <span className="font-marker text-xl font-bold">{facts.credits_earned} credits</span>
+            <span className="font-marker text-base font-bold sm:text-xl">{facts.credits_earned} credits</span>
             {facts.credits_in_progress ? (
               <span className="text-pencil"> + {facts.credits_in_progress} in progress</span>
             ) : null}
+            {facts.credits_required ? <span className="text-pencil"> of {facts.credits_required}</span> : null}
           </span>
         )}
         {facts.standing && (
           <span
-            className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-dashed border-ink bg-hl-blue font-marker text-lg font-bold capitalize leading-none"
+            className="hidden h-14 w-14 items-center justify-center rounded-full border-2 border-dashed border-ink bg-hl-blue font-marker text-lg font-bold capitalize leading-none sm:flex"
             style={{ transform: "rotate(8deg)" }}
           >
             {facts.standing}
@@ -90,7 +148,7 @@ export default function Home() {
         {error && (
           <p
             role="alert"
-            className="tape relative ml-auto max-w-md bg-hl-pink px-4 pb-2 pt-3 text-pen-red shadow-[2px_3px_0_rgba(39,48,74,0.14)]"
+            className="tape relative w-full bg-hl-orange px-4 pb-2 pt-3 text-pen-red shadow-[2px_3px_0_rgba(39,48,74,0.14)] sm:ml-auto sm:w-auto sm:max-w-md"
             style={{ transform: "rotate(1deg)" }}
           >
             {error}
@@ -98,39 +156,25 @@ export default function Home() {
         )}
       </header>
 
-      <div className="flex min-h-0 flex-1 pb-3 pr-3">
+      <div className="flex min-h-0 flex-1 px-2 pb-2 lg:px-0 lg:pb-3 lg:pr-3">
         <button
           type="button"
           onClick={() => setCatalogOpen((o) => !o)}
           aria-expanded={catalogOpen}
           aria-controls="catalog"
-          className={`mt-8 flex h-44 w-10 shrink-0 flex-col items-center justify-center gap-2 rounded-r-2xl border-2 border-l-0 border-ink transition-colors ${
+          className={`mt-8 hidden h-44 w-10 shrink-0 flex-col items-center justify-center gap-2 rounded-r-2xl border-2 border-l-0 border-ink transition-colors lg:flex ${
             catalogOpen ? "bg-hl-yellow" : "bg-hl-blue hover:bg-hl-yellow"
           }`}
         >
-          <Doodle kind={catalogOpen ? "check" : "flower"} className="h-5 w-5" />
+          <Doodle kind={catalogOpen ? "check" : "book"} className="h-5 w-5" />
           <span className="rotate-180 font-marker text-xl font-bold [writing-mode:vertical-rl]">Catalog</span>
         </button>
 
-        <div className="sketch relative ml-1 min-w-0 flex-1 overflow-hidden bg-paper shadow-[4px_5px_0_rgba(39,48,74,0.15)]">
-          <aside
-            id="catalog"
-            aria-hidden={!catalogOpen}
-            className={`ruled absolute inset-y-0 left-0 z-20 w-[430px] max-w-full border-r-2 border-ink transition-[transform,visibility] duration-300 ease-out ${
-              catalogOpen ? "visible translate-x-0 shadow-[8px_0_0_rgba(39,48,74,0.10)]" : "invisible -translate-x-full"
-            }`}
-            style={{ backgroundImage: "linear-gradient(transparent calc(1.75rem - 1px), #CFDDEB calc(1.75rem - 1px))" }}
-          >
-            <Catalog
-              session={session}
-              open={catalogOpen}
-              busy={busy}
-              scheduled={scheduled}
-              onClose={() => setCatalogOpen(false)}
-              onAdd={(c) => send(`Add ${c.code} to my schedule`)}
-            />
-          </aside>
-          {catalogOpen && (
+        <div
+          className={`${pane === "plan" ? "block" : "hidden"} sketch relative min-w-0 flex-1 overflow-hidden bg-paper shadow-[4px_5px_0_rgba(39,48,74,0.15)] lg:ml-1 lg:block`}
+        >
+          {desktop && catalog}
+          {desktop && catalogOpen && (
             <div className="absolute inset-0 z-10 bg-desk/40" onClick={() => setCatalogOpen(false)} aria-hidden />
           )}
           <main className="thin-scroll h-full overflow-y-auto">
@@ -145,9 +189,13 @@ export default function Home() {
           </main>
         </div>
 
-        <Spiral />
+        <div className="hidden lg:block">
+          <Spiral />
+        </div>
 
-        <aside className="sketch sketch-alt w-[400px] shrink-0 overflow-hidden bg-paper shadow-[4px_5px_0_rgba(39,48,74,0.15)]">
+        <aside
+          className={`${pane === "chat" ? "block" : "hidden"} sketch sketch-alt min-w-0 flex-1 overflow-hidden bg-paper shadow-[4px_5px_0_rgba(39,48,74,0.15)] lg:block lg:w-[400px] lg:flex-none lg:shrink-0`}
+        >
           <Chat
             lines={lines}
             questions={busy ? [] : view.questions}
@@ -159,27 +207,86 @@ export default function Home() {
           />
         </aside>
       </div>
+
+      {!desktop && catalog}
+      <nav className="grid shrink-0 grid-cols-3 gap-2 border-t-2 border-ink bg-paper px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 lg:hidden">
+        <Tab
+          icon="star"
+          label="Plan"
+          active={pane === "plan" && !catalogOpen}
+          dot={unread === "plan"}
+          onClick={() => show("plan")}
+        />
+        <Tab icon="book" label="Catalog" active={catalogOpen} onClick={() => setCatalogOpen((o) => !o)} />
+        <Tab
+          icon="arrow"
+          label="Chat"
+          active={pane === "chat" && !catalogOpen}
+          dot={unread === "chat"}
+          onClick={() => show("chat")}
+        />
+      </nav>
     </div>
   );
 }
 
-function Upload({ busy, error, onFile }: { busy: boolean; error: string | null; onFile: (f: File) => void }) {
+/** A bottom tab on phones: a little index card, highlighted when it's the page on screen. */
+function Tab({
+  icon,
+  label,
+  active,
+  dot = false,
+  onClick,
+}: {
+  icon: DoodleKind;
+  label: string;
+  active: boolean;
+  dot?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`sketch sketch-thin relative flex h-11 items-center justify-center gap-1.5 ${
+        active ? "bg-hl-yellow" : "bg-paper"
+      }`}
+    >
+      <Doodle kind={icon} className="h-4 w-4" strokeWidth={2.2} />
+      <span className="font-marker text-lg font-bold leading-none">{label}</span>
+      {dot && <span className="absolute right-2 top-1.5 h-2.5 w-2.5 rounded-full bg-pen-red" aria-label="new" />}
+    </button>
+  );
+}
+
+function Upload({
+  busy,
+  error,
+  onFile,
+  onSample,
+}: {
+  busy: boolean;
+  error: string | null;
+  onFile: (f: File) => void;
+  onSample: () => void;
+}) {
   const [over, setOver] = useState(false);
   return (
-    <main className="flex min-h-screen items-center justify-center bg-desk px-4 py-10">
+    <main className="flex min-h-[100dvh] items-center justify-center bg-desk px-3 py-6 sm:px-4 sm:py-10">
       <div className="relative w-full max-w-2xl">
         {/* sticky note stuck to the page */}
         <div
-          className="tape absolute -right-6 -top-6 z-10 hidden w-48 bg-hl-pink px-4 pb-4 pt-5 shadow-[3px_4px_0_rgba(39,48,74,0.15)] sm:block"
+          className="tape absolute -right-6 -top-6 z-10 hidden w-48 bg-hl-yellow px-4 pb-4 pt-5 shadow-[3px_4px_0_rgba(39,48,74,0.15)] sm:block"
           style={{ transform: "rotate(5deg)" }}
         >
-          <p className="font-marker text-2xl font-bold leading-tight">don&apos;t forget!</p>
-          <p className="text-sm leading-snug">Always check your plan with your advisor ♡</p>
+          <p className="font-marker text-2xl font-bold leading-tight">heads up</p>
+          <p className="text-sm leading-snug">Check your plan with your advisor before you register.</p>
         </div>
 
-        <div className="sketch ruled px-8 pb-10 pl-16 pt-8 shadow-[5px_6px_0_rgba(39,48,74,0.15)] sm:px-12 sm:pl-20">
+        <div className="sketch ruled pb-10 pl-14 pr-5 pt-8 shadow-[5px_6px_0_rgba(39,48,74,0.15)] sm:px-12 sm:pl-20">
           <p className="text-pencil">UVM · Degree Planner</p>
-          <h1 className="mt-1 font-marker text-6xl font-bold leading-[0.95] sm:text-7xl">
+          <h1 className="mt-1 font-marker text-5xl font-bold leading-[0.95] sm:text-7xl">
             Plan my
             <br />
             <span className="scribble-underline">semester!</span>
@@ -192,7 +299,7 @@ function Upload({ busy, error, onFile }: { busy: boolean; error: string | null; 
               "Say what I want, in my own words",
               "Pick a schedule that counts toward my degree",
             ].map((text) => (
-              <li key={text} className="flex h-7 items-center gap-3">
+              <li key={text} className="flex min-h-7 items-center gap-3">
                 <span className="sketch sketch-thin h-5 w-5 shrink-0 bg-paper" aria-hidden />
                 {text}
               </li>
@@ -234,7 +341,7 @@ function Upload({ busy, error, onFile }: { busy: boolean; error: string | null; 
               {busy ? (
                 <Doodle kind="spiral" className="h-9 w-9 animate-spin text-pen-blue" />
               ) : (
-                <Doodle kind="heart" className="h-9 w-9 text-pen-red" />
+                <Doodle kind="upload" className="h-9 w-9 text-pen-blue" />
               )}
               <span className="mt-1 font-marker text-3xl font-bold leading-none">
                 {busy ? "reading your audit…" : "drop your audit PDF here"}
@@ -245,6 +352,19 @@ function Upload({ busy, error, onFile }: { busy: boolean; error: string | null; 
             </label>
           </div>
           {error && <p className="mt-3 text-pen-red" role="alert">! {error}</p>}
+          <button
+            type="button"
+            onClick={onSample}
+            disabled={busy}
+            className="sketch sketch-thin mt-5 flex w-full items-center justify-center gap-2 bg-hl-blue px-4 py-2.5 transition-colors hover:bg-hl-yellow disabled:opacity-50"
+          >
+            <Doodle kind="star" className="h-5 w-5" />
+            <span className="font-marker text-xl font-bold leading-none">no audit handy? try a sample student</span>
+            <Doodle kind="arrow" className="h-5 w-5" />
+          </button>
+          <p className="mt-1 text-center text-sm text-pencil">
+            A made-up sophomore CS major, with real UVM Spring 2027 classes.
+          </p>
           <p className="mt-6 text-sm text-pencil">
             Your audit is read on this computer&apos;s planner server and not saved.
           </p>

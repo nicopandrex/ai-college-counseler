@@ -35,7 +35,8 @@ export function Catalog({ session, open, busy, scheduled, onClose, onAdd }: Prop
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) input.current?.focus();
+    // on phones, focusing would cover the list with the keyboard as soon as it opens
+    if (open && window.matchMedia("(min-width: 1024px)").matches) input.current?.focus();
   }, [open]);
 
   useEffect(() => {
@@ -92,7 +93,7 @@ export function Catalog({ session, open, busy, scheduled, onClose, onAdd }: Prop
             onChange={(e) => setQuery(e.target.value)}
             placeholder="search a code, title or teacher…"
             aria-label="Search the catalog"
-            className="w-full bg-transparent text-[15px] placeholder:text-pencil/70 focus:outline-none"
+            className="w-full bg-transparent text-base placeholder:text-pencil/70 focus:outline-none sm:text-[15px]"
           />
         </label>
       </div>
@@ -193,7 +194,7 @@ export function Catalog({ session, open, busy, scheduled, onClose, onAdd }: Prop
         })}
         {results && results.courses.length === 0 && (
           <li className="py-6 text-center font-marker text-2xl text-pencil">
-            {searching ? "nothing matches that this term :(" : "nothing left to count toward. try a search!"}
+            {searching ? "nothing matches that this term" : "nothing left to count toward. try a search"}
           </li>
         )}
       </ul>

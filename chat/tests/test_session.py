@@ -10,6 +10,7 @@ from term_fixtures import STUDENT, TERM
 from planner_chat.session import ChatSession
 from planner_chat.translator import TranslatorContext
 from planner_llm import CacheMode, JsonRequest, LLMGateway
+from planner_solver.describe import DEFAULT_IDS
 from planner_solver.validation import ValidationContext
 
 
@@ -670,3 +671,128 @@ def test_plan_questions_use_the_plan_on_screen_or_the_ones_named(tmp_path: Path)
 def test_a_plan_question_before_any_plan_says_so(tmp_path: Path) -> None:
     chat = session(Script(answer(intent="question", question_topic="plan_progress")), tmp_path)
     assert chat.handle("what does plan A leave?").startswith("There's no plan yet.")
+
+
+def test_an_unreachable_full_time_load_plans_the_most_that_fits_instead_of_a_conflict(
+    tmp_path: Path,
+) -> None:
+    # nothing in this term starts before 7:00, so this rule costs no credits: the shortfall
+    # is the courses alone
+    no_art = con("c1", "no_earlier_than", src="nothing before 7", time="07:00")
+    provider = Script(answer(no_art))
+    chat = session(provider, tmp_path)
+    chat.validation = replace(chat.validation, default_credit_range=(30, 40))
+    chat.list_schedules = False
+    reply = chat.handle("nothing before 7")
+    view = chat.view()
+    assert view["status"] == "ok" and view["schedules"] and view["fixes"] == []
+    most = view["schedules"][0]["credits"]
+    assert "Full time is 30+ credits" in reply and f"so I planned {most:g}." in reply
+    assert "full-time load" not in reply  # the assumption isn't repeated once it's lowered
+    load = next(r for r in view["rules"] if r["id"] == "default_credits")
+    assert load["text"] == f"the most credits that fit ({most:g} credits)" and load["said"] == ""
+    assert all(s["credits"] == most for s in view["schedules"])
+
+
+def test_a_request_that_costs_credits_is_named_and_can_be_dropped_with_a_button(
+    tmp_path: Path,
+) -> None:
+    monday = con("c1", "free_day", src="Mondays off", day="M")
+    provider = Script(answer(monday))
+    chat = session(provider, tmp_path)
+    chat.validation = replace(chat.validation, default_credit_range=(30, 40))
+    chat.list_schedules = False
+    reply = chat.handle("Mondays off")
+    view = chat.view()
+    most = view["schedules"][0]["credits"]
+    assert reply.startswith("Got it: added “Mondays free”.")
+    assert (
+        f"“Mondays free” can't be met with a full-time schedule: with it, only {most:g} credits"
+    ) in reply
+    assert f"For now I planned {most:g} credits, keeping “Mondays free”." in reply
+    button = next(s for s in chat.suggestions if s.message == "/drop c1")
+    assert button.label.startswith("Drop “Mondays free” → ")
+    more = float(button.label.split("→ ")[1].split()[0])
+    assert more > most and f"Without it, {more:g} would fit." in reply
+    reply = chat.handle("/drop c1")
+    assert len(provider.requests) == 1  # the button needs no LLM
+    assert reply.startswith("Dropped “Mondays free”.")
+    assert [c["id"] for c in chat.spec["constraints"] if c["id"] not in DEFAULT_IDS] == []
+    assert chat.view()["status"] == "ok"
+
+
+def test_web_fixes_are_buttons_that_apply_without_the_llm_and_never_drop_the_load(
+    tmp_path: Path,
+) -> None:
+    provider = Script(
+        answer(
+            con("c1", "include_course", src="macro", course="ECON 2020"),
+            con(
+                "c2",
+                "instructor_preference",
+                w=4,
+                src="not with Diaz",
+                name="Ana Diaz",
+                polarity="exclude",
+                course="ECON 2020",
+            ),
+            con("c3", "open_seats_only", w=2, src="only open seats", value=True),
+        )
+    )
+    chat = session(provider, tmp_path)
+    chat.list_schedules = False
+    reply = chat.handle("macro, not Diaz, open seats only")
+    assert reply.endswith("Tap a fix below, or tell me what to change.")
+    buttons = [s for s in chat.suggestions if s.message.startswith("/fix ")]
+    assert buttons[0].label == "Drop “only sections with open seats”"
+    assert all("full-time" not in b.label for b in buttons)
+    reply = chat.handle(buttons[0].message)
+    assert len(provider.requests) == 1
+    assert reply.startswith("Dropped “only sections with open seats”.")
+    assert chat.view()["status"] == "ok"
+
+
+def test_a_stated_load_that_cant_be_reached_offers_the_most_that_fits(tmp_path: Path) -> None:
+    provider = Script(answer(con("c1", "credit_range", src="30 to 40 credits", min=30, max=40)))
+    chat = session(provider, tmp_path)
+    chat.list_schedules = False
+    reply = chat.handle("30 to 40 credits")
+    offer = next(s for s in chat.suggestions if s.message.startswith("/load c1 "))
+    most = offer.message.split()[-1]
+    assert f"The most that fits this term is {most} credits." in reply
+    assert offer.label == f"Plan {most} credits"
+    reply = chat.handle(offer.message)
+    assert len(provider.requests) == 1
+    assert reply.startswith(f"Changed “30–40 credits” to “{most}–40 credits”.")
+    assert chat.view()["status"] == "ok"
+
+
+def test_electives_fill_the_full_time_load_and_are_marked(tmp_path: Path) -> None:
+    from term_fixtures import sec
+
+    from planner_solver.domain import Course
+
+    term = TERM.model_copy(
+        update={
+            "courses": {
+                **TERM.courses,
+                "ECON 3100": Course(code="ECON 3100", title="Labor Economics", credits=3),
+            },
+            "sections": (*TERM.sections, sec("ECON 3100 A", "ECON 3100", "TR", "16:30", "17:45")),
+        }
+    )
+    macro_only = STUDENT.model_copy(
+        update={"open_requirements": {"MACRO": STUDENT.open_requirements["MACRO"]}}
+    )
+    chat = session(Script(answer(con("c1", "free_day", src="Fridays off", day="F"))), tmp_path)
+    chat.term, chat.student = term, macro_only
+    chat.validation = replace(chat.validation, default_credit_range=(6, 9))
+    chat.list_schedules = False
+    reply = chat.handle("Fridays off")
+    assert (
+        "The courses that count toward your degree don't add up to a full-time load (6–9 "
+        "credits) this term, so I filled the rest with electives"
+    ) in reply
+    sections = chat.view()["schedules"][0]["sections"]
+    marked = {s["course"]: s["elective"] for s in sections}
+    assert marked.pop("ECON 2020") is False and marked and all(marked.values())

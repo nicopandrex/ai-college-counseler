@@ -20,6 +20,8 @@ DAY_NAMES = {
 }
 COMPARE = {"at_least": "at least", "at_most": "at most", "exactly": "exactly"}
 DEFAULT_IDS = frozenset({"default_credits", "default_load_preference"})
+# source_text of the full-time band once lowered to what the student's courses can reach
+FITTED_LOAD = "the most credits that fit"
 
 
 def _time(hhmm: str) -> str:
@@ -76,6 +78,8 @@ def _describe(con: Constraint, term: TermData | None, targets: dict[str, Require
         low, high = p["min"], p["max"]
         if con.id == "default_load_preference":
             return f"a typical load ({low:g}–{high:g} credits)"
+        if con.id == "default_credits" and con.source_text == FITTED_LOAD:
+            return f"the most credits that fit ({_n(low, 'credit')})"
         if con.id == "default_credits":
             return f"a full-time load ({low:g}–{high:g} credits)"
         return _n(low, "credit") if low == high else f"{low:g}–{high:g} credits"

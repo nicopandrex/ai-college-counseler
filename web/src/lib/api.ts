@@ -14,6 +14,7 @@ const Section = z.object({
   meetings: z.array(Meeting),
   counts_toward: z.array(z.string()),
   warnings: z.array(z.string()),
+  elective: z.boolean(), // added only to fill the credit load
 });
 
 const Progress = z.object({
@@ -67,6 +68,10 @@ export const ViewSchema = z.object({
     credits_in_progress: z.number().nullable(),
     standing: z.string().nullable(),
     in_progress: z.array(z.string()),
+    credits_required: z.number().nullable(), // the degree's total, e.g. 120
+    credits_remaining: z.number().nullable(), // "you need 76 more credits", from the audit
+    // open requirements the planner can't pick courses for (a minor's credit total, ...)
+    also_needed: z.array(z.object({ title: z.string(), note: z.string() })),
   }),
 });
 
@@ -113,6 +118,11 @@ async function call<T>(schema: z.ZodType<T>, url: string, init: RequestInit): Pr
     throw new Error(typeof detail === "string" ? detail : `Request failed (${response.status})`);
   }
   return schema.parse(body);
+}
+
+/** A made-up demo student, for visitors without an audit at hand. */
+export function startSample(): Promise<Started> {
+  return call(StartedSchema, "/api/sessions/sample", { method: "POST" });
 }
 
 export function startSession(pdf: File): Promise<Started> {

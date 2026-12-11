@@ -75,7 +75,11 @@ def client(tmp_path: Path, provider: Script) -> tuple[TestClient, list[bytes]]:
             facts=StudentFacts(credits_earned=80, credits_in_progress=15),
         )
 
-    return TestClient(create_app(opener)), seen
+    def sample() -> ChatSession:
+        return opener(Path(tmp_path / "sample.pdf"))
+
+    (tmp_path / "sample.pdf").write_bytes(b"")  # the stub reads it; the real sample has no PDF
+    return TestClient(create_app(opener, sample)), seen
 
 
 def test_upload_then_chat_then_close_a_chip(tmp_path: Path) -> None:
@@ -141,3 +145,18 @@ def test_messages_say_which_plan_is_on_screen(tmp_path: Path) -> None:
         api.post(f"/api/sessions/{sid}/messages", json={"text": "hi", "plan": -1}).status_code
         == 422
     )
+
+
+def test_the_sample_student_starts_without_an_upload_and_says_it_is_made_up(
+    tmp_path: Path,
+) -> None:
+    provider = Script(answer(con("c1", "free_day", "Fridays off", day="F")))
+    api, _ = client(tmp_path, provider)
+    started = api.post("/api/sessions/sample")
+    assert started.status_code == 200
+    body = started.json()
+    assert body["reply"].startswith(
+        "This is a made-up sample student (not a real audit): 80 credits earned"
+    )
+    turn = api.post(f"/api/sessions/{body['id']}/messages", json={"text": "Fridays off"}).json()
+    assert turn["view"]["status"] == "ok" and provider.calls == 1

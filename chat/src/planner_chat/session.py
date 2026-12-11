@@ -25,7 +25,7 @@ from planner_chat.answers import (
 from planner_chat.phrasing import Phraser
 from planner_chat.translator import Translation, TranslatorContext, translate
 from planner_llm import LLMError, LLMGateway
-from planner_solver.describe import DEFAULT_IDS, describe, summary
+from planner_solver.describe import DEFAULT_IDS, FITTED_LOAD, describe, summary
 from planner_solver.domain import (
     Section,
     StudentTerm,
@@ -36,7 +36,7 @@ from planner_solver.domain import (
 )
 from planner_solver.present import SHOWN, label, render_result
 from planner_solver.spec import Constraint, ConstraintSpec
-from planner_solver.term import Schedule, TermResult, solve_term
+from planner_solver.term import Schedule, TermResult, max_credits, solve_term
 from planner_solver.validation import (
     DEFAULT_LOAD_NOTE,
     ValidationContext,
@@ -45,6 +45,19 @@ from planner_solver.validation import (
 )
 
 FIX_HINT = "Reply with a fix's number to apply it, or tell me what to change."
+WEB_FIX_HINT = "Tap a fix below, or tell me what to change."
+LOAD_FITTED = (
+    "Full time is {low:g}+ credits, but even with electives only {most:g} credits fit this "
+    "term, so I planned {most:g}."
+)
+ELECTIVES_ADDED = (
+    "The courses that count toward your degree don't add up to {load} this term, so I filled "
+    "the rest with electives {where} (marked “elective”)."
+)
+ELECTIVE_SCOPES = {  # tried in order: the student's own subjects first, then anything
+    "related": "in subjects you study",
+    "any": "(in subjects you study where possible, otherwise from across the catalog)",
+}
 GREETING = (
     "Hi! Tell me what you want for {term}: courses, days or times to keep free, a credit "
     "load, professors to take or avoid. You can also ask what you still need to graduate."
@@ -80,6 +93,10 @@ class StudentFacts:
     credits_in_progress: float | None = None
     standing: str | None = None
     in_progress: tuple[str, ...] = ()  # course codes
+    credits_required: float | None = None  # the degree's total, e.g. 120
+    credits_remaining: float | None = None  # "you need 76 more credits", as the audit says
+    # open requirements the planner can't pick courses for: ("Minor › Total", "9 more credits")
+    also_needed: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -106,6 +123,10 @@ def _key(c: dict[str, Any]) -> tuple[str, str, str]:
 
 def _asked_courses(spec: dict[str, Any]) -> set[str]:
     return {c["params"]["course"] for c in spec["constraints"] if c["type"] == "include_course"}
+
+
+def _find(spec: ConstraintSpec, cid: str) -> Constraint:
+    return next(c for c in spec.constraints if c.id == cid)
 
 
 def _said(constraint: dict[str, Any]) -> str:
@@ -172,11 +193,19 @@ class ChatSession:
             return self._describe()
         if text == "/undo":
             return self._restore()
+        if text.startswith("/drop "):  # a button: drop one request (no LLM)
+            self.choices = []
+            return self.drop(text.removeprefix("/drop ").strip())
+        if text.startswith("/load "):  # a button: "/load <id> <min>" lowers a stated load
+            self.choices = []
+            cid, _, low = text.removeprefix("/load ").partition(" ")
+            return self._lower_load(cid, low)
+        fix = text.removeprefix("/fix ").strip()  # a fix button, or its number typed
         if text.isdigit() and self.choices:
             return self._apply_choice(int(text))
         self.choices = []
-        if text.isdigit() and self._result is not None and self._result.relaxations:
-            return self._apply_fix(int(text))
+        if fix.isdigit() and self._result is not None and self._result.relaxations:
+            return self._apply_fix(int(fix))
         try:
             translation = translate(
                 text,
@@ -231,8 +260,8 @@ class ChatSession:
         else:
             self._remember()
             self.spec = spec
-            lines.append(self._solve())
             self.suggestions = [UNDO]
+            lines.append(self._solve())
         for q in checked.clarifications:
             key = q.constraint_id or q.question
             if key not in self._asked:
@@ -266,16 +295,21 @@ class ChatSession:
             parts.append("added " + (many if len(added) > 3 else ", ".join(added)))
         if removed := [said(c) for k, c in before.items() if k not in after]:
             parts.append("dropped " + ", ".join(removed))
-        text = f"Got it: {'; '.join(parts)}." if parts else "Your requests are the same."
-        load = next((c for c in spec["constraints"] if c["id"] == "default_credits"), None)
-        if load and "load" not in self._noted:
-            self._noted.add("load")
-            low, high = load["params"]["min"], load["params"]["max"]
-            text += (
-                f" I'm planning a full-time load ({low:g}–{high:g} credits); tell me if you "
-                "want a different one."
-            )
-        return text
+        return f"Got it: {'; '.join(parts)}." if parts else "Your requests are the same."
+
+    def _load_note(self) -> str:
+        """The full-time assumption, said once on the web (after solving, so it isn't said
+        when the band had to be lowered)."""
+        assert self.spec is not None
+        load = next((c for c in self.spec["constraints"] if c["id"] == "default_credits"), None)
+        if self.list_schedules or not load or load.get("source_text") or "load" in self._noted:
+            return ""
+        self._noted.add("load")
+        low, high = load["params"]["min"], load["params"]["max"]
+        return (
+            f"I'm planning a full-time load ({low:g}–{high:g} credits); tell me if you "
+            "want a different one."
+        )
 
     def _remember(self) -> None:
         """Keep the state before a change, so "Undo" can bring it back."""
@@ -659,12 +693,152 @@ class ChatSession:
     def _solve(self) -> str:
         assert self.spec is not None
         spec = ConstraintSpec.model_validate(self.spec)
-        self._result = solve_term(spec, self.term, self.student)
-        fresh = [w for w in self._result.warnings if w not in self._noted]
+        result = solve_term(spec, self.term, self.student)
+        lines: list[str] = []
+        loads = [cid for cid in result.conflict if _find(spec, cid).type == "credit_range"]
+        if result.status == "infeasible" and loads:
+            # degree courses alone can't reach the load: fill it with electives, from the
+            # student's own subjects first, then from anywhere
+            for scope in ELECTIVE_SCOPES:
+                result = solve_term(spec, self.term, self.student, electives=scope)
+                if result.status == "ok":
+                    break
+            used = result.status == "ok" and any(s.electives for s in result.schedules)
+            if used and f"electives:{scope}" not in self._noted:
+                self._noted.add(f"electives:{scope}")
+                load = label(_find(spec, loads[0]), self.term)
+                lines.append(ELECTIVES_ADDED.format(load=load, where=ELECTIVE_SCOPES[scope]))
+        if result.status == "infeasible" and "default_credits" in result.conflict:
+            # full time is the system's assumption, not the student's: when their courses
+            # can't reach it, plan the most that fits instead of reporting a conflict
+            fitted = self._fit_load(spec)
+            if fitted is not None:
+                spec, result, note = fitted
+                lines.append(note)
+        # the full-time band is never offered as something to drop (it can only be changed)
+        result = replace(
+            result,
+            relaxations=[r for r in result.relaxations if r.constraint_id not in DEFAULT_IDS],
+        )
+        self._result = result
+        fresh = [w for w in result.warnings if w not in self._noted]
         self._noted |= set(fresh)  # a note is said once per conversation, not every turn
-        shown = replace(self._result, warnings=fresh)
+        shown = replace(result, warnings=fresh)
         text = render_result(shown, spec, self.term, self.student, listing=self.list_schedules)
-        return text + ("\n" + FIX_HINT if self._result.status == "infeasible" else "")
+        lines.append(text)
+        if result.status == "infeasible":
+            lines += self._load_fixes(spec, result)
+            lines.append(FIX_HINT if self.list_schedules else WEB_FIX_HINT)
+            buttons = [
+                Suggestion(f"Drop “{label(_find(spec, r.constraint_id), self.term)}”", f"/fix {n}")
+                for n, r in enumerate(result.relaxations, start=1)
+                if r.schedules_unlocked
+            ]
+            self.suggestions = [*buttons, *self.suggestions]
+        elif note := self._load_note():
+            lines.append(note)
+        return "\n".join(lines)
+
+    def _fit_load(self, spec: ConstraintSpec) -> tuple[ConstraintSpec, TermResult, str] | None:
+        """Lower the full-time band to the most credits the student's courses can reach under
+        their requests. None when that doesn't help (nothing fits, or full time does)."""
+        assert self.spec is not None
+        load = _find(spec, "default_credits")
+        low = load.params["min"]
+        most = max_credits(spec, self.term, self.student, {"default_credits"}, "any", low)
+        if not 0 < most < low:
+            return None
+        # which of their own must-haves cost credits: "without “Fridays free” you'd fit 14"
+        own = [
+            c.id for c in spec.constraints if c.enforcement == "hard" and c.id not in DEFAULT_IDS
+        ]
+        costly = [
+            (cid, more)
+            for cid in own
+            if (
+                more := max_credits(
+                    spec, self.term, self.student, {"default_credits", cid}, "any", low
+                )
+            )
+            > most
+        ]
+        fitted = {**load.model_dump(mode="json", exclude_none=True)}
+        fitted["params"] = {**load.params, "min": most}
+        fitted["source_text"] = FITTED_LOAD
+        self.spec["constraints"] = [
+            fitted if c["id"] == "default_credits" else c
+            for c in self.spec["constraints"]
+            if c["id"] != "default_load_preference"  # a "typical load" no plan can meet
+        ]
+        spec = ConstraintSpec.model_validate(self.spec)
+        result = solve_term(spec, self.term, self.student, electives="any")
+        if result.status != "ok":
+            return None
+        if not costly:  # even with electives, nothing reaches full time
+            return spec, result, LOAD_FITTED.format(low=low, most=most)
+        # their own requests are what stand in the way: lead with that trade-off
+        said = {cid: f"“{label(_find(spec, cid), self.term)}”" for cid, _ in costly}
+        names = " and ".join(said.values())
+        it = "it" if len(costly) == 1 else "them"
+        lines = [
+            f"{names} can't be met with a full-time schedule: with {it}, only {most:g} credits "
+            "fit this term, even with electives."
+        ]
+        for cid, more in costly:
+            without = "it" if len(costly) == 1 else said[cid]
+            lines.append(f"Without {without}, {more:g} would fit.")
+            self.suggestions.append(
+                Suggestion(f"Drop {said[cid]} → {more:g} credits", f"/drop {cid}")
+            )
+        best = max_credits(spec, self.term, self.student, {"default_credits", *own}, "any", low)
+        if best >= low:
+            lines.append(f"Dropping {it} would allow a full-time load.")
+        else:
+            lines.append(f"Full time is {low:g}+ credits, which doesn't fit even then.")
+        lines.append(f"For now I planned {most:g} credits, keeping {names}.")
+        return spec, result, " ".join(lines)
+
+    def _load_fixes(self, spec: ConstraintSpec, result: TermResult) -> list[str]:
+        """A load the student stated that can't be reached: say the most that fits, and offer
+        it as a button (changing the load, not dropping it)."""
+        lines = []
+        for cid in result.conflict:
+            con = _find(spec, cid)
+            if con.type != "credit_range" or cid in DEFAULT_IDS:
+                continue
+            most = max_credits(
+                spec, self.term, self.student, {cid, "default_credits"}, "any", con.params["min"]
+            )
+            if 0 < most < con.params["min"]:
+                lines.append(f"The most that fits this term is {most:g} credits.")
+                self.suggestions.append(
+                    Suggestion(f"Plan {most:g} credits", f"/load {cid} {most:g}")
+                )
+        return lines
+
+    def _lower_load(self, cid: str, low: str) -> str:
+        """Set a stated load's minimum (from a button). No LLM."""
+        found = (
+            next((c for c in self.spec["constraints"] if c["id"] == cid), None)
+            if self.spec
+            else None
+        )
+        try:
+            most = float(low)
+        except ValueError:
+            found = None
+        if found is None or found["type"] != "credit_range":
+            return "That request isn't active any more."
+        self.questions = []
+        self._remember()
+        self.suggestions = [UNDO]
+        before = _label(found, self.term)
+        params = {**found["params"], "min": most, "max": max(found["params"]["max"], most)}
+        changed = {**found, "params": params}
+        self.spec["constraints"] = [
+            changed if c["id"] == cid else c for c in self.spec["constraints"]
+        ]
+        return f"Changed {before} to {_label(changed, self.term)}.\n" + self._solve()
 
     def _describe(self) -> str:
         if not self.spec or not self.spec["constraints"]:
@@ -708,7 +882,7 @@ class ChatSession:
                 "id": c.id,
                 "text": describe(c, self.term, targets),
                 "must": c.enforcement == "hard",
-                "said": c.source_text or "",
+                "said": "" if c.id in DEFAULT_IDS else c.source_text or "",
                 "default": c.id in DEFAULT_IDS,
                 "removable": c.id != "default_credits",
             }
@@ -755,6 +929,9 @@ class ChatSession:
                 "credits_in_progress": self.facts.credits_in_progress,
                 "standing": self.facts.standing,
                 "in_progress": list(self.facts.in_progress),
+                "credits_required": self.facts.credits_required,
+                "credits_remaining": self.facts.credits_remaining,
+                "also_needed": [{"title": t, "note": n} for t, n in self.facts.also_needed],
             },
         }
 
@@ -785,6 +962,7 @@ class ChatSession:
                         if s.course in schedule.contributions.get(r, [])
                     ],
                     "warnings": self._result.prereq_unchecked.get(s.course, []),
+                    "elective": s.course in schedule.electives,
                 }
             )
         amounts = self.advisor.progress(schedule.contributions)

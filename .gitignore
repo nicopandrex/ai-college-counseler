@@ -39,3 +39,6 @@ coverage/
 .DS_Store
 .idea/
 .vscode/
+
+# Public demo link written by npm run share
+share-link.txt

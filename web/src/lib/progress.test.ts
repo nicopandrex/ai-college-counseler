@@ -20,7 +20,7 @@ function view(over: Partial<View>): View {
     choices: [],
     suggestions: [],
     requirements: [],
-    facts: { credits_earned: null, credits_in_progress: null, standing: null, in_progress: [] },
+    facts: { credits_earned: null, credits_in_progress: null, standing: null, in_progress: [], credits_required: null, credits_remaining: null, also_needed: [] },
     ...over,
   };
 }

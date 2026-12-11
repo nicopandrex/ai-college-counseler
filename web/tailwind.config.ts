@@ -1,6 +1,6 @@
 import type { Config } from "tailwindcss";
 
-/** School-planner sketch: cream paper, pen ink, highlighters. */
+/** Notebook sketch: cream paper, pen ink, muted highlighters. */
 const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
@@ -13,13 +13,13 @@ const config: Config = {
         ruled: "#CFDDEB",
         margin: "#EE9A95",
         hl: {
-          yellow: "#FFF07A",
-          pink: "#FFC2DC",
-          green: "#C8EDB4",
-          blue: "#B8DEF5",
-          orange: "#FFD2A1",
-          purple: "#DCCBF5",
-          mint: "#BDEBDD",
+          yellow: "#FBE58A",
+          green: "#C3E0A6",
+          blue: "#AFD3EE",
+          orange: "#F7C994",
+          mint: "#B3DFD3",
+          slate: "#CDD6E0",
+          tan: "#E5D7AE",
         },
         pen: { red: "#D9453B", blue: "#2C5BB8" },
       },

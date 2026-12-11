@@ -37,7 +37,7 @@ export function Chat({ lines, questions, choices, suggestions, busy, onSend, onC
     <div className="ruled flex h-full flex-col">
       <header className="flex items-end gap-2 border-b-2 border-ink/80 bg-paper py-3 pl-14 pr-5">
         <Doodle kind="star" className="mb-1 h-6 w-6 text-pen-red" />
-        <h2 className="font-marker text-3xl font-bold leading-none">Planner buddy</h2>
+        <h2 className="font-marker text-3xl font-bold leading-none">Planner</h2>
       </header>
 
       <div className="thin-scroll flex-1 space-y-5 overflow-y-auto py-5 pl-14 pr-5">
@@ -150,14 +150,14 @@ export function Chat({ lines, questions, choices, suggestions, busy, onSend, onC
           rows={3}
           aria-label="Message the assistant"
           placeholder="write here… e.g. no classes before 10, Fridays off"
-          className="ruled flex-1 resize-none bg-transparent px-1 text-[15px] leading-7 placeholder:text-pencil/70 focus:outline-none"
+          className="ruled flex-1 resize-none bg-transparent px-1 text-base leading-7 sm:text-[15px] placeholder:text-pencil/70 focus:outline-none"
           style={{ backgroundImage: "linear-gradient(transparent calc(1.75rem - 1px), #CFDDEB calc(1.75rem - 1px))" }}
         />
         <button
           type="submit"
           disabled={busy || !draft.trim()}
           aria-label="Send"
-          className="sketch mb-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-hl-pink transition-transform hover:rotate-12 disabled:bg-paper disabled:opacity-50"
+          className="sketch mb-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-hl-blue transition-colors hover:bg-hl-yellow disabled:bg-paper disabled:opacity-50"
         >
           <Doodle kind="arrow" className="h-6 w-6" strokeWidth={2.2} />
         </button>
