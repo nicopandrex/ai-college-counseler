@@ -272,6 +272,19 @@ Running log. Resume from **Current status**. Newest log entries at the top.
   (UVM publishes no caps).
 
 ## Log
+- **2026-12-11 (graduation outlook; concentration totals).** Owner: (1) "Also on your audit"
+  listed the concentration and minor credit totals as having no course list, though the
+  concentration's courses are on the audit; (2) "Can I graduate in two semesters?" was
+  declined. Fixes: `bridge.unplanned` skips a block's own credit total when that block's
+  requirements are planned (the courses are what fill it). New `planner_chat.outlook`
+  answers graduation-timeline questions with arithmetic on audit facts only: credits still
+  needed (degree total), the open requirements' stated amounts (a course counted as 3), and
+  the load band (19 max, 12 full time). It says whether N semesters fit at 19 a term, or the
+  minimum semesters, and always names offerings/prerequisites and the advisor as the caveat.
+  Used for plan-mode requests (which still don't schedule past the target term) and for any
+  question mentioning graduating / semesters left. No translator prompt change, so the eval
+  cassettes are untouched. Tests: `chat/tests/test_outlook.py`, two session tests, one
+  bridge test.
 - **2026-12-11 (audit reading: ~120 s -> ~45 s).** Owner: reading an audit took ~120 s.
   Measured on a real audit (8k tokens in, 11k JSON out): time is Gemini's hidden thinking at
   effort "high" (a 2k-char part took 28 s; a follow-up for a few rows took 49-69 s), not

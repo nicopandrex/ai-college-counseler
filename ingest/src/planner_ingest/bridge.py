@@ -191,17 +191,24 @@ def unplanned(
 ) -> list[tuple[str, str]]:
     """Open requirements the planner can't pick courses for, as (title, what's left).
 
-    Shown to the student so nothing on the audit is silently dropped: credit totals (a
-    minor's "9 more credits"), advisor-designed blocks with no list, and anything unparsed.
-    `skip` is the degree's own total, which is shown on its own line.
+    Shown to the student so nothing on the audit is silently dropped: credit totals of
+    blocks with no course list, advisor-designed blocks with no list, and anything unparsed.
+    `skip` is the degree's own total, which is shown on its own line. A block's own credit
+    total ("Total Minor Credit Hours: 9 more") is left out when the block has requirements the
+    planner picks courses for: those courses are what fill the total.
     """
     titles = {r.req_id: r.title for r in audit.requirements}
+    planned_blocks = {rid.split(".")[0] for rid in planned.open_requirements}
     rows = []
     for req in _open_leaves(audit, state):
         if req.req_id in planned.open_requirements or req.req_id == skip:
             continue
         if isinstance(req.rule, GpaRule) or _POINTER.match(req.still_needed_text or ""):
             continue  # a GPA floor isn't planned; a pointer row repeats another block
+        block = req.req_id.split(".")[0]
+        inside = block != req.req_id and block in planned_blocks
+        if isinstance(req.rule, CreditTotalRule) and inside:
+            continue  # filled by the block's own requirements, which are planned
         amount, unit = remaining_amount(req.still_needed_text)
         if amount is None:
             amount, unit = needed_amount(req.still_needed_text)

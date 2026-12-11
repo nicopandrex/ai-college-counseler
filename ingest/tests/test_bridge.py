@@ -202,3 +202,28 @@ def test_open_requirements_that_cant_be_planned_are_listed_not_dropped() -> None
         ("Total Minor Credit Hour Requirement", "9 more credits"),
         ("Something unusual", "see your audit"),
     ]  # the GPA floor and the "See ... section" pointer aren't requirements to plan
+
+
+def test_a_blocks_own_credit_total_is_not_listed_when_its_requirements_are_planned() -> None:
+    from planner_ingest.bridge import unplanned
+    from planner_ingest.extraction import CourseListRule, CreditTotalRule
+
+    audit = _with(
+        _req(
+            "conc.total",
+            "Total Concentration Credits",
+            CreditTotalRule(kind="credit_total", count=12, constraints_text=None),
+            "A minimum of 12 credits is required. You need 6 more credits.",
+        ),
+        _req(
+            "conc.core",
+            "Concentration Core",
+            CourseListRule(kind="course_list", count=1, count_unit="courses", from_=["NR 4500"]),
+            "Still needed: 1 Class in NR 4500",
+        ),
+    )
+    state = derive_state(audit)
+    planned = student_term(audit, state)
+    assert "conc.core" in planned.open_requirements
+    titles = [t for t, _ in unplanned(audit, state, planned, skip="bs_total")]
+    assert "Total Concentration Credits" not in titles  # its courses are what get planned

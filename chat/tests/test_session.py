@@ -262,8 +262,18 @@ def test_plan_mode_is_never_sent_to_the_term_solver(tmp_path: Path) -> None:
     plan["mode"], plan["target_term"] = "plan", None
     chat = session(Script(plan), tmp_path)
     reply = chat.handle("can I graduate by spring 2028?")
-    assert reply.startswith("I can only plan one semester (Spring 2027) for now")
+    assert reply.startswith("I can only build a schedule for Spring 2027 for now")
+    assert "In 3 semesters (Spring 2027, Fall 2027, Spring 2028)" in reply  # the outlook
     assert "Schedule" not in reply and chat.spec is None
+
+
+def test_a_graduation_question_is_answered_with_the_outlook_not_declined(
+    tmp_path: Path,
+) -> None:
+    chat = session(Script(answer(intent="question", question_topic="other")), tmp_path)
+    reply = chat.handle("Can I graduate in two semesters based on my remaining requirements?")
+    assert "I can't answer" not in reply
+    assert "2 semesters (Spring 2027, Fall 2027)" in reply and "advisor" in reply
 
 
 def test_out_of_scope_and_questions_are_said_once_not_carried(tmp_path: Path) -> None:

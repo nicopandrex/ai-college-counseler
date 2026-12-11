@@ -9,6 +9,7 @@ and small talk never re-solve. Each turn can offer follow-ups the student taps (
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -22,6 +23,7 @@ from planner_chat.answers import (
     requirement_hint,
     term_name,
 )
+from planner_chat.outlook import outlook, semesters_asked
 from planner_chat.phrasing import Phraser
 from planner_chat.translator import Translation, TranslatorContext, translate
 from planner_llm import LLMError, LLMGateway
@@ -64,17 +66,22 @@ GREETING = (
     "to graduate."
 )
 THANKS = "You're welcome! Tell me if you want to change anything."
+FULL_TIME = (12.0, 19.0)  # the load band when the session has none
+ABOUT_GRADUATING = re.compile(
+    r"graduat|semesters? (?:left|remaining)|how (?:long|many semesters)", re.I
+)
 PLAN_NOT_YET = (
-    "I can only plan one semester ({term}) for now; planning all the way to graduation is "
-    "coming. Ask “what do I still need?” to see your open requirements."
+    "I can only build a schedule for {term} for now, not every semester to graduation. "
+    "Here's the outlook from your audit:"
 )
 NO_OPINIONS = (
     "I don't have reviews or ratings of instructors, only who teaches each section. Tell me "
     "who you'd like to take or avoid and I'll plan around it."
 )
 OTHER = (
-    "I can help with your {term} schedule and with what's on your audit: what you still need, "
-    "what a course counts toward, what you can take."
+    "I can't answer that one from what I have. I can help with your {term} schedule and with "
+    "what's on your audit: what you still need, what a course counts toward, what you can "
+    "take, or how many semesters you have left."
 )
 UNDO = Suggestion("Undo", "/undo")
 HISTORY = 12  # messages kept for the translator (it reads the last few)
@@ -228,11 +235,11 @@ class ChatSession:
         if translation.intent == "question":
             for item in translation.spec["out_of_scope"]:
                 self._log_out_of_scope(item)
-            return self._answer(translation)
+            return self._answer(translation, text)
         if translation.spec["mode"] == "plan":
             self._log_out_of_scope({"request": "multi-term plan", "user_text": text})
             self.suggestions = [Suggestion("What do I still need?", "What do I still need?")]
-            return PLAN_NOT_YET.format(term=term)
+            return PLAN_NOT_YET.format(term=term) + "\n\n" + self._outlook(text)
         return self._schedule(translation.spec, translation.problems)
 
     def _starters(self) -> list[Suggestion]:
@@ -495,7 +502,7 @@ class ChatSession:
         )
         return f"Dropped {_label(constraint, self.term)}{also}.\n" + self._solve()
 
-    def _answer(self, asked: Translation) -> str:
+    def _answer(self, asked: Translation, text: str = "") -> str:
         topic, a = asked.topic, self.advisor
         answer: Answer
         if topic == "remaining_requirements":
@@ -518,6 +525,8 @@ class ChatSession:
             answer = Answer(self._what_if(asked.courses))
         elif topic == "instructor_opinion":
             answer = Answer(NO_OPINIONS)
+        elif ABOUT_GRADUATING.search(text):  # "when will I graduate?" asked as a question
+            answer = Answer(self._outlook(text), self._starters())
         else:
             answer = Answer(OTHER.format(term=self.term_label), self._starters())
         self.suggestions = answer.suggestions
@@ -548,6 +557,18 @@ class ChatSession:
             + (" (on screen)" if i == index else "")
             for i, p in enumerate(self._shown_plans())
         ]
+
+    def _outlook(self, text: str) -> str:
+        """How many semesters the remaining credits and requirements take (audit facts only)."""
+        target = self.context.target_term
+        return outlook(
+            semesters=semesters_asked(text, target),
+            target=target,
+            remaining=self.facts.credits_remaining,
+            required=self.facts.credits_required,
+            targets=self.student.open_requirements,
+            load=self.validation.default_credit_range or FULL_TIME,
+        )
 
     def _credits(self) -> str:
         f = self.facts
