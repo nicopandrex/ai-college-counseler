@@ -272,6 +272,21 @@ Running log. Resume from **Current status**. Newest log entries at the top.
   (UVM publishes no caps).
 
 ## Log
+- **2026-12-11 (audit reading: ~120 s -> ~45 s).** Owner: reading an audit took ~120 s.
+  Measured on a real audit (8k tokens in, 11k JSON out): time is Gemini's hidden thinking at
+  effort "high" (a 2k-char part took 28 s; a follow-up for a few rows took 49-69 s), not
+  output length. Two changes: (1) long audits (rendered > PART_CHARS=4500) are split by
+  block, in document order, into up to 6 parts sent at once (`pipeline.split` / `combine`;
+  each part repeats the AUDIT SUMMARY and says it is part n of m; follow-ups go only to the
+  part holding the missing ids); short audits, incl. every test fixture, stay one request,
+  unchanged. (2) extraction effort "high" -> "low": the layout pass already supplies ids,
+  icon statuses and course lines, and finalize rebuilds courses from the PDF. Real audit,
+  parts + low: 43-45 s, all 61 requirements with identical statuses, same planning targets,
+  fewer validator issues than at high (high + parts: 59-125 s). Exceptions now kept once
+  even when two parts word them differently. Also fixed (pre-existing): a "W" (withdrawn)
+  course was rebuilt as complete, so the planner wouldn't offer it again; schools list
+  `withdrawn_grades` (UVM: W) and those lines are skipped. Upload page: the privacy line is
+  gone (owner), loading steps retimed for ~40 s.
 - **2026-12-10 (product polish: chat, loading, My audit).** Owner asked for a
   smoother, Claude-like chat and a cleaner product overall. Chat: the newest reply types out
   (~1.5 s, tap to finish; off with reduced motion), replies render as paragraphs and lists

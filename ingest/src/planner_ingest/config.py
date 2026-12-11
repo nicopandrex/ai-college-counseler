@@ -38,6 +38,7 @@ class SchoolConfig(BaseModel):
     status_words: dict[str, RequirementStatus]
     in_progress_grades: list[str]
     preregistered_grades: list[str]
+    withdrawn_grades: list[str] = []  # "W": not taken, so never counted as complete
     summary_fields: list[str]
     legend_label: str
 

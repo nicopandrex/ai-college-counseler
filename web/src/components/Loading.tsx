@@ -9,9 +9,9 @@ const STEPS = {
   pdf: [
     { at: 0, text: "Opening your PDF" },
     { at: 3, text: "Reading your requirements" },
-    { at: 18, text: "Matching the courses you've taken" },
-    { at: 32, text: "Checking this term's classes" },
-    { at: 42, text: "Getting your planner ready" },
+    { at: 10, text: "Matching the courses you've taken" },
+    { at: 22, text: "Checking this term's classes" },
+    { at: 32, text: "Getting your planner ready" },
   ],
   sample: [
     { at: 0, text: "Opening the sample student's audit" },
@@ -39,7 +39,7 @@ export function Loading({ kind, name }: { kind: "pdf" | "sample"; name?: string 
   const steps = STEPS[kind];
   const current = steps.reduce((n, step, i) => (seconds >= step.at ? i : n), 0);
   // eases toward 95% over the expected time, never claiming to be done before the answer
-  const expected = kind === "pdf" ? 50 : 2;
+  const expected = kind === "pdf" ? 40 : 2;
   const percent = Math.round(95 * (1 - Math.exp((-2.2 * seconds) / expected)));
   const tip = TIPS[Math.floor(seconds / 6) % TIPS.length];
 
@@ -88,7 +88,7 @@ export function Loading({ kind, name }: { kind: "pdf" | "sample"; name?: string 
         </p>
         <span className="shrink-0 tabular-nums">{Math.floor(seconds)}s</span>
       </div>
-      {kind === "pdf" && seconds > 70 && (
+      {kind === "pdf" && seconds > 60 && (
         <p className="mt-2 text-sm text-pencil">Still working: long audits can take up to two minutes.</p>
       )}
     </div>

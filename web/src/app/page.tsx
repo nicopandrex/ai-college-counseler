@@ -432,7 +432,7 @@ function Upload({
                   />
                   <Doodle kind="upload" className="h-9 w-9 text-pen-blue" />
                   <span className="mt-1 font-marker text-3xl font-bold leading-none">drop your audit PDF here</span>
-                  <span className="mt-1 text-pencil">or click to choose it · takes about a minute to read</span>
+                  <span className="mt-1 text-pencil">or click to choose it · takes under a minute to read</span>
                 </label>
               </div>
               {error && (
@@ -455,9 +455,6 @@ function Upload({
               </p>
             </>
           )}
-          <p className="mt-6 text-sm text-pencil">
-            CourseBuddy reads your audit to plan with it and doesn&apos;t save it.
-          </p>
         </div>
       </div>
     </main>

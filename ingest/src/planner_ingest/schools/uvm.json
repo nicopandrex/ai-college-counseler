@@ -19,6 +19,7 @@
   "status_words": {"COMPLETE": "complete", "INCOMPLETE": "incomplete", "IN-PROGRESS": "in_progress"},
   "in_progress_grades": ["IP"],
   "preregistered_grades": [],
+  "withdrawn_grades": ["W"],
   "summary_fields": ["Program", "Audit date", "Level", "Class", "College", "Degree", "Majors", "Minors", "Concentrations"],
   "legend_label": "Legend"
 }

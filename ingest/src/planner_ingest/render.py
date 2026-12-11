@@ -8,7 +8,7 @@ and `COURSE` lines with columns separated by `|`.
 from __future__ import annotations
 
 from planner_ingest.ids import requirement_ids
-from planner_ingest.layout import AuditLayout, CourseLine, Row
+from planner_ingest.layout import AuditLayout, Block, CourseLine, Row
 
 
 def _course(course: CourseLine) -> str:
@@ -34,11 +34,23 @@ def _row(row: Row, req_id: str) -> list[str]:
     return lines
 
 
-def render_for_llm(layout: AuditLayout) -> str:
+PART_NOTE = (
+    "PART {n} OF {total}. The audit was split into parts that are read separately. This part "
+    "holds only the blocks below; the AUDIT SUMMARY is repeated in every part. Extract the "
+    "requirements, courses, exceptions and not-used courses shown in THIS part only, and fill "
+    "`student` from the AUDIT SUMMARY."
+)
+
+
+def render_for_llm(
+    layout: AuditLayout, blocks: list[Block] | None = None, part: tuple[int, int] | None = None
+) -> str:
+    """The whole audit, or (`blocks`, `part`) one part of it for a parallel read."""
     ids = requirement_ids(layout)
-    out = ["AUDIT SUMMARY"]
+    out = [PART_NOTE.format(n=part[0], total=part[1]), ""] if part else []
+    out.append("AUDIT SUMMARY")
     out.extend(f"{label}: {value}" for label, value in layout.summary.items())
-    for block in layout.blocks:
+    for block in layout.blocks if blocks is None else blocks:
         out.append("")
         if block.status_text:
             tag = f"[req_id: {ids[block.block_id]}] "
