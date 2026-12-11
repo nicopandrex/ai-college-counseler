@@ -59,8 +59,9 @@ ELECTIVE_SCOPES = {  # tried in order: the student's own subjects first, then an
     "any": "(in subjects you study where possible, otherwise from across the catalog)",
 }
 GREETING = (
-    "Hi! Tell me what you want for {term}: courses, days or times to keep free, a credit "
-    "load, professors to take or avoid. You can also ask what you still need to graduate."
+    "Hi, I'm CourseBuddy! Tell me what you want for {term}: courses, days or times to keep "
+    "free, a credit load, professors to take or avoid. You can also ask what you still need "
+    "to graduate."
 )
 THANKS = "You're welcome! Tell me if you want to change anything."
 PLAN_NOT_YET = (

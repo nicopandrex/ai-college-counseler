@@ -37,7 +37,7 @@ export function Chat({ lines, questions, choices, suggestions, busy, onSend, onC
     <div className="ruled flex h-full flex-col">
       <header className="flex items-end gap-2 border-b-2 border-ink/80 bg-paper py-3 pl-14 pr-5">
         <Doodle kind="star" className="mb-1 h-6 w-6 text-pen-red" />
-        <h2 className="font-marker text-3xl font-bold leading-none">Planner</h2>
+        <h2 className="font-marker text-3xl font-bold leading-none">CourseBuddy</h2>
       </header>
 
       <div className="thin-scroll flex-1 space-y-5 overflow-y-auto py-5 pl-14 pr-5">

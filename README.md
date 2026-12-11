@@ -1,4 +1,4 @@
-# Degree Planner (V0)
+# CourseBuddy (V0)
 
 Upload a UVM DegreeWorks audit, then plan Spring 2027 by chatting: "no classes before 10,
 Fridays off, macro but not with Rodrigues". The schedules, conflicts and requirement credit

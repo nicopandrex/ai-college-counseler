@@ -122,8 +122,9 @@ export default function Home() {
         <div className="flex min-w-0 items-center gap-2">
           <Doodle kind="star" className="h-6 w-6 text-pen-red sm:h-7 sm:w-7" strokeWidth={2} />
           <h1 className="font-marker text-2xl font-bold leading-none sm:text-4xl">
-            My <span className="scribble-underline">{termName(view.term)}</span> Planner
+            Course<span className="scribble-underline">Buddy</span>
           </h1>
+          <span className="font-marker text-base font-bold text-pencil sm:text-xl">{termName(view.term)}</span>
         </div>
         {facts.credits_earned !== null && (
           <span
@@ -285,7 +286,7 @@ function Upload({
         </div>
 
         <div className="sketch ruled pb-10 pl-14 pr-5 pt-8 shadow-[5px_6px_0_rgba(39,48,74,0.15)] sm:px-12 sm:pl-20">
-          <p className="text-pencil">UVM · Degree Planner</p>
+          <p className="font-marker text-2xl font-bold">CourseBuddy <span className="font-sans text-base font-normal text-pencil">· for UVM students</span></p>
           <h1 className="mt-1 font-marker text-5xl font-bold leading-[0.95] sm:text-7xl">
             Plan my
             <br />
@@ -366,7 +367,7 @@ function Upload({
             A made-up sophomore CS major, with real UVM Spring 2027 classes.
           </p>
           <p className="mt-6 text-sm text-pencil">
-            Your audit is read on this computer&apos;s planner server and not saved.
+            CourseBuddy reads your audit to plan with it and doesn&apos;t save it.
           </p>
         </div>
       </div>

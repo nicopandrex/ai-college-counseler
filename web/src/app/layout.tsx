@@ -7,7 +7,7 @@ const hand = Patrick_Hand({ subsets: ["latin"], weight: "400", variable: "--font
 const marker = Kalam({ subsets: ["latin"], weight: ["700"], variable: "--font-marker", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Degree Planner",
+  title: "CourseBuddy",
   description: "Plan your UVM schedule and path to graduation.",
 };
 
