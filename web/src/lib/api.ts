@@ -68,10 +68,10 @@ export const ViewSchema = z.object({
     credits_in_progress: z.number().nullable(),
     standing: z.string().nullable(),
     in_progress: z.array(z.string()),
-    credits_required: z.number().nullable(), // the degree's total, e.g. 120
-    credits_remaining: z.number().nullable(), // "you need 76 more credits", from the audit
+    credits_required: z.number().nullable().catch(null), // the degree's total, e.g. 120
+    credits_remaining: z.number().nullable().catch(null), // "you need 76 more credits", from the audit
     // open requirements the planner can't pick courses for (a minor's credit total, ...)
-    also_needed: z.array(z.object({ title: z.string(), note: z.string() })),
+    also_needed: z.array(z.object({ title: z.string(), note: z.string() })).catch([]),
   }),
 });
 
@@ -110,14 +110,20 @@ const StartedSchema = TurnSchema.extend({ id: z.string() });
 export type Turn = z.infer<typeof TurnSchema>;
 export type Started = z.infer<typeof StartedSchema>;
 
-async function call<T>(schema: z.ZodType<T>, url: string, init: RequestInit): Promise<T> {
+async function call<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, url: string, init: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   const body: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = (body as { detail?: unknown }).detail;
     throw new Error(typeof detail === "string" ? detail : `Request failed (${response.status})`);
   }
-  return schema.parse(body);
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    // the page and the API server are different versions (the API needs a restart)
+    console.error(parsed.error);
+    throw new Error("CourseBuddy's server is out of date with this page. Restart it, then reload.");
+  }
+  return parsed.data;
 }
 
 /** A made-up demo student, for visitors without an audit at hand. */
