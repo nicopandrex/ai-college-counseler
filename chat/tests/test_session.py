@@ -796,12 +796,3 @@ def test_electives_fill_the_full_time_load_and_are_marked(tmp_path: Path) -> Non
     sections = chat.view()["schedules"][0]["sections"]
     marked = {s["course"]: s["elective"] for s in sections}
     assert marked.pop("ECON 2020") is False and marked and all(marked.values())
-
-
-def test_a_first_plan_is_built_before_the_student_says_anything(tmp_path: Path) -> None:
-    provider = Script()
-    chat = session(provider, tmp_path)
-    started = chat.first_plan()
-    assert started.startswith("To get you started, I built a first plan")
-    assert chat.view()["schedules"] and not provider.requests  # no LLM call
-    assert {r["id"] for r in chat.view()["rules"]} <= DEFAULT_IDS  # nothing the student said

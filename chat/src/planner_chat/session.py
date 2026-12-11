@@ -64,10 +64,6 @@ GREETING = (
     "to graduate."
 )
 THANKS = "You're welcome! Tell me if you want to change anything."
-FIRST_PLAN = (
-    "To get you started, I built a first plan from what you still need ({options} on the "
-    "calendar). Tell me what to change: days, times, courses, professors or your load."
-)
 PLAN_NOT_YET = (
     "I can only plan one semester ({term}) for now; planning all the way to graduation is "
     "coming. Ask “what do I still need?” to see your open requirements."
@@ -879,31 +875,6 @@ class ChatSession:
         read += f", {left} requirement{'s' if left != 1 else ''} still open."
         self.suggestions = self._starters()
         return read + "\n\n" + GREETING.format(term=self.term_label)
-
-    def first_plan(self) -> str:
-        """A starting schedule from the open requirements alone, so the calendar isn't empty
-        before the student has said anything. '' (and nothing planned) if none fits."""
-        spec, _ = self._validated(
-            {
-                "spec_version": "0.1",
-                "mode": "term",
-                "target_term": self.context.target_term,
-                "restatement": "",
-                "constraints": [],
-                "clarifications": [],
-                "out_of_scope": [],
-            }
-        )
-        if spec is None:
-            return ""
-        self.spec = spec
-        self._solve()
-        if self._result is None or self._result.status != "ok":
-            self.spec, self._result = None, None
-            return ""
-        count = min(len(self._result.schedules), SHOWN)
-        options = f"{count} options" if count != 1 else "one option"
-        return FIRST_PLAN.format(options=options)
 
     def view(self) -> dict[str, Any]:
         targets = self.student.open_requirements

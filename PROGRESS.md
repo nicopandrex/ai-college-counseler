@@ -272,7 +272,7 @@ Running log. Resume from **Current status**. Newest log entries at the top.
   (UVM publishes no caps).
 
 ## Log
-- **2026-12-10 (product polish: chat, loading, My audit, first plan).** Owner asked for a
+- **2026-12-10 (product polish: chat, loading, My audit).** Owner asked for a
   smoother, Claude-like chat and a cleaner product overall. Chat: the newest reply types out
   (~1.5 s, tap to finish; off with reduced motion), replies render as paragraphs and lists
   (server text untouched), bobbing-dots indicator whose label moves on as a turn runs long,
@@ -285,9 +285,9 @@ Running log. Resume from **Current status**. Newest log entries at the top.
   bar, requirements grouped by program with done / in progress / still needed and the
   courses the audit applied, a "only what I still need" filter, and courses by term with
   grades. Served by `GET /api/sessions/{id}/record` from `planner_ingest.record`
-  (extraction + derive_state only). Sessions now open with a first plan
-  (`ChatSession.first_plan`: defaults only, no LLM) so the calendar isn't empty; the welcome
-  is split into paragraphs. Header has "start over". `next.config` takes NEXT_DIST_DIR so a
+  (extraction + derive_state only). An automatic first plan on arrival was tried and
+  removed at the owner's request: the calendar stays empty until the student asks. The
+  welcome is split into paragraphs. Header has "start over". `next.config` takes NEXT_DIST_DIR so a
   second copy can run beside `npm run dev` (used for headless-Chrome screenshots).
 - **2026-12-10 (nothing open on the audit is dropped).** Owner: the total must come from the
   audit (it does: the largest credit_total block's own count, nothing hardcoded) and every

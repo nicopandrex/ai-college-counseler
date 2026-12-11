@@ -96,9 +96,6 @@ def create_app(opener: Opener = open_from_pdf, sample: Sample = open_sample) -> 
 
     def start(chat: ChatSession, welcome: str) -> dict[str, Any]:
         chat.list_schedules = False  # the canvas draws them
-        if started := chat.first_plan():
-            welcome += "\n\n" + started
-            chat.suggestions = []  # the page offers its own first ideas
         session_id = secrets.token_urlsafe(16)
         sessions[session_id] = _Live(chat)
         return {"id": session_id, "reply": welcome, "view": chat.view()}

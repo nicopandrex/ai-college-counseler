@@ -11,12 +11,12 @@ const STEPS = {
     { at: 3, text: "Reading your requirements" },
     { at: 18, text: "Matching the courses you've taken" },
     { at: 32, text: "Checking this term's classes" },
-    { at: 42, text: "Building your first plans" },
+    { at: 42, text: "Getting your planner ready" },
   ],
   sample: [
     { at: 0, text: "Opening the sample student's audit" },
     { at: 0.5, text: "Checking this term's classes" },
-    { at: 1.2, text: "Building their first plans" },
+    { at: 1.2, text: "Getting the planner ready" },
   ],
 } as const;
 
