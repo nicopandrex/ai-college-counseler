@@ -579,3 +579,105 @@ def test_a_bottleneck_course_lost_to_a_hard_rule_is_flagged() -> None:
 def test_a_bottleneck_left_out_only_by_preference_is_not_flagged() -> None:
     result = solve_term(spec(c("c1", "credit_range", min=3, max=3)), TERM, STUDENT)
     assert "MACRO" not in {m.req_id for m in result.missed}
+
+
+def _elective_term():
+    """Only Macroeconomics is still needed, so degree courses alone give 3 credits."""
+    from term_fixtures import sec
+
+    from planner_solver.domain import Course
+
+    courses = {
+        **TERM.courses,
+        "ECON 3100": Course(code="ECON 3100", title="Labor Economics", credits=3),
+        "ECON 4996": Course(code="ECON 4996", title="Economics Honors", credits=3),  # sponsor
+        "ECON 3800": Course(code="ECON 3800", title="Econ Workshop", credits=1),  # a piece
+        "ECON 3200": Course(code="ECON 3200", title="Public Finance", credits=3),  # full
+        "CS 1000": Course(code="CS 1000", title="Computing Basics", credits=3),  # below CS 1210
+        "ART 2200": Course(code="ART 2200", title="Painting", credits=3),  # not their subject
+    }
+    sections = (
+        *TERM.sections,
+        sec("ECON 3100 A", "ECON 3100", "TR", "16:30", "17:45"),
+        sec("ECON 4996 A", "ECON 4996", "MW", "17:00", "18:15"),
+        sec("ECON 3800 A", "ECON 3800", "F", "15:00", "15:50"),
+        sec("ECON 3200 A", "ECON 3200", "MW", "08:00", "08:50", seats_open=0),
+        sec("CS 1000 A", "CS 1000", "TR", "07:30", "08:20"),
+        sec("ART 2200 A", "ART 2200", "F", "09:00", "11:00"),
+    )
+    term = TERM.model_copy(update={"courses": courses, "sections": sections})
+    student = STUDENT.model_copy(
+        update={"open_requirements": {"MACRO": STUDENT.open_requirements["MACRO"]}}
+    )
+    return term, student
+
+
+def test_electives_fill_a_load_the_degree_courses_cannot_reach() -> None:
+    from planner_solver.term import _elective_pool, max_credits
+
+    term, student = _elective_term()
+    load = spec(c("c1", "credit_range", min=6, max=9))
+    pool = _elective_pool(term, student, {"ECON 2020"}, "related")
+    assert "ECON 3100" in pool and "CS 3410" in pool  # their subjects: ECON, CS (CS 1210 taken)
+    assert not pool.keys() & {
+        "ECON 4996",
+        "ECON 3800",
+        "CS 1000",
+        "ART 2200",
+        "ECON 2020",
+        "CS 1210",
+    }
+    assert solve_term(load, term, student).status == "infeasible"
+    assert max_credits(load, term, student, {"c1"}) == 3
+    assert max_credits(load, term, student, {"c1"}, electives="related") > 3
+    result = solve_term(load, term, student, electives="related")
+    assert result.status == "ok"
+    first = result.schedules[0]
+    assert "ECON 2020" in first.courses and first.credits == 6
+    assert first.electives == [c for c in first.courses if c != "ECON 2020"]
+    assert not any("ECON 3200" in s.courses for s in result.schedules)  # its only section is full
+
+
+def test_degree_courses_come_before_electives() -> None:
+    term, student = _elective_term()
+    result = solve_term(
+        spec(c("c1", "credit_range", min=3, max=9)), term, student, electives="related"
+    )
+    assert result.schedules[0].courses == ["ECON 2020"] and result.schedules[0].electives == []
+
+
+def test_any_subject_is_the_last_resort_and_still_prefers_their_subjects() -> None:
+    from planner_solver.term import ELECTIVE_PENALTY, OTHER_SUBJECT_PENALTY, _elective_pool
+
+    term, student = _elective_term()
+    related = _elective_pool(term, student, {"ECON 2020"}, "related")
+    anything = _elective_pool(term, student, {"ECON 2020"}, "any")
+    assert "ART 2200" not in related and anything["ART 2200"] == OTHER_SUBJECT_PENALTY
+    assert anything["ECON 3100"] == ELECTIVE_PENALTY
+    assert not anything.keys() & {"ECON 4996", "ECON 3800", "CS 1000"}  # same rules apply
+    assert _elective_pool(term, student, {"ECON 2020"}, "none") == {}
+
+
+def test_one_course_listed_twice_is_never_two_electives() -> None:
+    from term_fixtures import sec
+
+    from planner_solver.domain import Course
+
+    term, student = _elective_term()
+    courses = {
+        **term.courses,
+        "ECON 3300": Course(code="ECON 3300", title="Game Theory", credits=3),
+        "ECON 3301": Course(code="ECON 3301", title="Game Theory w/lab", credits=4),
+    }
+    sections = (
+        *term.sections,
+        sec("ECON 3300 A", "ECON 3300", "MW", "17:00", "18:15"),
+        sec("ECON 3301 A", "ECON 3301", "TR", "18:00", "19:15"),
+    )
+    term = term.model_copy(update={"courses": courses, "sections": sections})
+    result = solve_term(
+        spec(c("c1", "credit_range", min=13, max=19)), term, student, electives="related"
+    )
+    assert result.status == "ok"
+    for schedule in result.schedules:
+        assert not {"ECON 3300", "ECON 3301"} <= set(schedule.courses)

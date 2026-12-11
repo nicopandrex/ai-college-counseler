@@ -92,3 +92,138 @@ def test_targets_carry_readable_titles_and_amounts(tmp_path: Path) -> None:
     ]
     assert target.title == "CHOOSE ONE TRACK › TRACK 1 › Calculus II"
     assert (target.needed, target.unit) == (4.0, "credits")  # from the rule: 4 credits of MATH 1248
+
+
+def test_advisor_approved_courses_make_a_self_designed_concentration_plannable() -> None:
+    from planner_ingest.chat_setup import sample_audit as made_up_student
+    from planner_ingest.extraction import AuditException, Requirement, UnparsedRule
+
+    req_id = "self_design.focus_track"
+    remaining = "See your advisor to design a Focus Track. You still need 12 more credits."
+    track = Requirement(
+        req_id=req_id,
+        title="Self-Designed Concentration requirements",
+        program=None,
+        status="incomplete",
+        rule=UnparsedRule(kind="unparsed", text=remaining),
+        still_needed_text=remaining,
+        satisfied_by=[],
+        has_wildcard=False,
+        confidence=0.5,
+        source_quote="Self-Designed Concentration requirements",
+    )
+    approved = [
+        AuditException(text=f"Apply {code} here.", applies_to_req_id=req_id, source_quote="x")
+        for code in ("NR 4500", "BIOL 3130", "NR 4500")  # a repeat is listed once
+    ]
+    base = made_up_student()
+    audit = base.model_copy(
+        update={
+            "requirements": [*base.requirements, track],
+            "exceptions": [*base.exceptions, *approved],
+        }
+    )
+    target = student_term(audit, derive_state(audit)).open_requirements[req_id]
+    assert target.selectors == ("NR 4500", "BIOL 3130")
+    assert (target.needed, target.unit) == (12.0, "credits")
+
+
+def _with(*extra):  # the made-up sample student plus some requirements
+    from planner_ingest.chat_setup import sample_audit as made_up_student
+
+    base = made_up_student()
+    return base.model_copy(update={"requirements": [*base.requirements, *extra]})
+
+
+def _req(req_id, title, rule, still=None):
+    from planner_ingest.extraction import Requirement
+
+    return Requirement(
+        req_id=req_id,
+        title=title,
+        program=None,
+        status="incomplete",
+        rule=rule,
+        still_needed_text=still,
+        satisfied_by=[],
+        has_wildcard=False,
+        confidence=0.8,
+        source_quote=title,
+    )
+
+
+def test_still_needed_lists_of_several_gen_ed_attributes() -> None:
+    for text in (
+        "Still needed: 3 Credits in @ @ with attribute = D1 or D2",
+        "Still needed: 3 Credits in @ @ with attribute = D1 or @ @ with attribute = D2",
+    ):
+        selectors, _ = parse_still_needed(text)
+        assert selectors == ["@ @ with attribute = D1", "@ @ with attribute = D2"]
+
+
+def test_a_gen_ed_written_as_credits_is_planned() -> None:
+    from planner_ingest.extraction import CreditTotalRule
+
+    rule = CreditTotalRule(
+        kind="credit_total",
+        count=6,
+        constraints_text="3 credits in D1 and an additional 3 credits either in D1 or D2",
+    )
+    still = "You currently have 3; you still need 3 more credits."
+    audit = _with(_req("core.diversity", "Complete 6 credits in diversity courses", rule, still))
+    target = student_term(audit, derive_state(audit)).open_requirements["core.diversity"]
+    assert target.selectors == ("@ @ with attribute = D1", "@ @ with attribute = D2")
+    assert (target.needed, target.unit) == (3.0, "credits")
+
+
+def test_open_requirements_that_cant_be_planned_are_listed_not_dropped() -> None:
+    from planner_ingest.bridge import unplanned
+    from planner_ingest.extraction import CreditTotalRule, GpaRule, UnparsedRule
+
+    audit = _with(
+        _req(
+            "minor.total",
+            "Total Minor Credit Hour Requirement",
+            CreditTotalRule(kind="credit_total", count=15, constraints_text=None),
+            "A minimum of 15 credits is required. You need 9 more credits.",
+        ),
+        _req("minor.gpa", "Minor GPA", GpaRule(kind="gpa", min=2.0, scope_text=None)),
+        _req(
+            "bs.minor",
+            "Minor Requirements",
+            UnparsedRule(kind="unparsed", text="Minor Requirements"),
+            "See Wildlife Biology Minor section",
+        ),
+        _req("odd", "Something unusual", UnparsedRule(kind="unparsed", text="Ask your dean")),
+    )
+    state = derive_state(audit)
+    rows = unplanned(audit, state, student_term(audit, state), skip="bs_total")
+    assert rows == [
+        ("Total Minor Credit Hour Requirement", "9 more credits"),
+        ("Something unusual", "see your audit"),
+    ]  # the GPA floor and the "See ... section" pointer aren't requirements to plan
+
+
+def test_a_blocks_own_credit_total_is_not_listed_when_its_requirements_are_planned() -> None:
+    from planner_ingest.bridge import unplanned
+    from planner_ingest.extraction import CourseListRule, CreditTotalRule
+
+    audit = _with(
+        _req(
+            "conc.total",
+            "Total Concentration Credits",
+            CreditTotalRule(kind="credit_total", count=12, constraints_text=None),
+            "A minimum of 12 credits is required. You need 6 more credits.",
+        ),
+        _req(
+            "conc.core",
+            "Concentration Core",
+            CourseListRule(kind="course_list", count=1, count_unit="courses", from_=["NR 4500"]),
+            "Still needed: 1 Class in NR 4500",
+        ),
+    )
+    state = derive_state(audit)
+    planned = student_term(audit, state)
+    assert "conc.core" in planned.open_requirements
+    titles = [t for t, _ in unplanned(audit, state, planned, skip="bs_total")]
+    assert "Total Concentration Credits" not in titles  # its courses are what get planned

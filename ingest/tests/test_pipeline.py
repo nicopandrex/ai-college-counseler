@@ -107,3 +107,86 @@ def test_omitted_requirements_are_requested_again(tmp_path: Path) -> None:
     assert "bachelor_science_test.senior_seminar" in provider.requests[1].user
     ids = [r.req_id for r in result.audit.requirements]
     assert ids.count("bachelor_science_test.senior_seminar") == 1
+
+
+def test_a_short_audit_is_one_request_and_a_long_one_is_read_in_parts(tmp_path: Path) -> None:
+    from planner_ingest import pipeline
+
+    layout = parse_layout(sample_audit(tmp_path / "a.pdf"), load_school_config("uvm"))
+    assert [part for _, part in pipeline.split(layout)] == [None]  # unchanged request
+
+    small = pipeline.PART_CHARS
+    try:
+        pipeline.PART_CHARS = 400
+        parts = pipeline.split(layout)
+    finally:
+        pipeline.PART_CHARS = small
+    assert len(parts) > 1 and [p[1] for p in parts][0] == (1, len(parts))
+    blocks = [b.block_id for group, _ in parts for b in group]
+    assert blocks == [b.block_id for b in layout.blocks]  # every block once, in order
+    user = pipeline.extraction_request(layout, *parts[1]).user
+    assert user.startswith(f"PART 2 OF {len(parts)}") and "AUDIT SUMMARY" in user
+
+
+def test_parts_combine_into_one_audit(tmp_path: Path) -> None:
+    from planner_ingest.extraction import ExtractedAudit
+    from planner_ingest.pipeline import combine
+
+    full = ExtractedAudit.model_validate(json.loads(FIXTURE.read_text()))
+    half = len(full.requirements) // 2
+    course = full.courses_taken[0]
+    a = full.model_copy(
+        update={
+            "requirements": full.requirements[:half],
+            "courses_taken": [course.model_copy(update={"applied_to_req_ids": ["x"]})],
+        }
+    )
+    b = full.model_copy(
+        update={
+            "requirements": full.requirements[half:],
+            "courses_taken": [course.model_copy(update={"applied_to_req_ids": ["y"]})],
+        }
+    )
+    merged = combine([a, b])
+    assert [r.req_id for r in merged.requirements] == [r.req_id for r in full.requirements]
+    assert len(merged.courses_taken) == 1
+    assert merged.courses_taken[0].applied_to_req_ids == ["x", "y"]
+    assert len(merged.exceptions) == len({e.text for e in full.exceptions})
+
+
+def test_withdrawn_courses_are_never_counted_as_taken(tmp_path: Path) -> None:
+    from planner_ingest.validate import deterministic_courses
+
+    config = load_school_config("uvm")
+    layout = parse_layout(sample_audit(tmp_path / "a.pdf"), config)
+    every = deterministic_courses(layout, config, {})
+    grade = next(c.grade for c in every if c.status == "complete")
+    withdrawn = config.model_copy(update={"withdrawn_grades": [grade]})  # pretend it's a W
+    kept = deterministic_courses(layout, withdrawn, {})
+    assert kept and all(c.grade != grade for c in kept)
+    assert config.withdrawn_grades == ["W"]
+
+
+def test_an_exception_reported_by_two_parts_is_kept_once() -> None:
+    from planner_ingest.extraction import AuditException, ExtractedAudit
+    from planner_ingest.pipeline import combine
+
+    def exc(text: str, req: str | None = None) -> AuditException:
+        return AuditException(text=text, applies_to_req_id=req, source_quote=text)
+
+    base = ExtractedAudit.model_validate(json.loads(FIXTURE.read_text()))
+    a = base.model_copy(update={"exceptions": [exc("Apply NR 4500 here.", "focus")]})
+    b = base.model_copy(
+        update={
+            "requirements": [],
+            "exceptions": [
+                exc("Exception by: Aguek On: 11/18/2024 Apply Here: Apply NR 4500 here."),
+                exc("Apply NR 450 here."),  # a different course
+            ],
+        }
+    )
+    kept = combine([a, b]).exceptions
+    assert [(e.text, e.applies_to_req_id) for e in kept] == [
+        ("Apply NR 4500 here.", "focus"),
+        ("Apply NR 450 here.", None),
+    ]

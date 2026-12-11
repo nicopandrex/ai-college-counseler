@@ -312,6 +312,8 @@ def deterministic_courses(
     first: dict[tuple[str, str], CourseLine] = {}
     for row in layout.rows:
         for course in row.courses:
+            if course.grade in config.withdrawn_grades:
+                continue  # a withdrawal is on the transcript but was never taken
             key = (course.code, course.term)
             first.setdefault(key, course)
             req_id = row_req_ids.get(row.row_id)

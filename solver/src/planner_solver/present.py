@@ -150,6 +150,8 @@ def _section(
         lines.append(f"      → {'; '.join(counts)}")
     elif s.course in requested:
         lines.append("      → you asked for this; it doesn't count toward an open requirement")
+    elif s.course in schedule.electives:
+        lines.append("      → elective: fills your credit load")
     else:
         lines.append("      → doesn't count toward an open requirement")
     return lines

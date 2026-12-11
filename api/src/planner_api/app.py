@@ -1,8 +1,9 @@
 """Web API (M9): upload a DegreeWorks audit, then plan the term by chatting.
 
 Sessions live in memory: this is for local testing, one process, no accounts. The uploaded
-PDF is written to a temporary file only while it is read, then deleted. Every reply and view
-comes from ChatSession, so the web shows exactly what the CLI shows.
+PDF is written to a temporary file only while it is read, then deleted. A visitor without an
+audit can start from the made-up sample student instead (no PDF, no LLM to read it). Every
+reply and view comes from ChatSession, so the web shows exactly what the CLI shows.
 """
 
 from __future__ import annotations
@@ -20,11 +21,13 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from planner_chat.session import ChatSession
-from planner_ingest.chat_setup import open_chat, read_audit
+from planner_ingest.chat_setup import open_chat, read_audit, sample_audit
 from planner_llm.envfile import load_env_file
 
 MAX_PDF_BYTES = 20 * 1024 * 1024
 Opener = Callable[[Path], ChatSession]  # audit PDF on disk -> a ready chat session
+Sample = Callable[[], ChatSession]  # the made-up demo student -> a ready chat session
+SAMPLE_INTRO = "This is a made-up sample student (not a real audit)"
 
 
 def open_from_pdf(pdf: Path) -> ChatSession:
@@ -44,7 +47,11 @@ class _Live:
         self.lock = threading.Lock()  # one turn at a time per session
 
 
-def create_app(opener: Opener = open_from_pdf) -> FastAPI:
+def open_sample() -> ChatSession:
+    return open_chat(sample_audit(), term_code=os.environ.get("PLANNER_TERM", "2027SP"))
+
+
+def create_app(opener: Opener = open_from_pdf, sample: Sample = open_sample) -> FastAPI:
     app = FastAPI(title="degree-planner")
     sessions: dict[str, _Live] = {}
 
@@ -78,14 +85,31 @@ def create_app(opener: Opener = open_from_pdf) -> FastAPI:
                 chat = await run_in_threadpool(opener, pdf)
             except Exception as exc:  # shown to the student; the audit itself isn't logged
                 raise HTTPException(422, f"I couldn't read that audit ({exc}).") from exc
+        return start(chat, chat.welcome())
+
+    @app.post("/api/sessions/sample")
+    async def try_sample() -> dict[str, Any]:
+        chat = await run_in_threadpool(sample)
+        welcome = chat.welcome()
+        # "I read your audit: 30 credits…" -> say plainly that this student isn't real
+        return start(chat, welcome.replace("I read your audit", SAMPLE_INTRO, 1))
+
+    def start(chat: ChatSession, welcome: str) -> dict[str, Any]:
         chat.list_schedules = False  # the canvas draws them
         session_id = secrets.token_urlsafe(16)
         sessions[session_id] = _Live(chat)
-        return {"id": session_id, "reply": chat.welcome(), "view": chat.view()}
+        return {"id": session_id, "reply": welcome, "view": chat.view()}
 
     @app.get("/api/sessions/{session_id}")
     def view(session_id: str) -> dict[str, Any]:
         return live(session_id).chat.view()
+
+    @app.get("/api/sessions/{session_id}/record")
+    def record(session_id: str) -> dict[str, Any]:
+        found = live(session_id).chat.record
+        if found is None:
+            raise HTTPException(404, "There's no audit to show for this session.")
+        return found
 
     @app.get("/api/sessions/{session_id}/catalog")
     def catalog(session_id: str, q: str = "") -> dict[str, Any]:

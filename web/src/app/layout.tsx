@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { Caveat, Patrick_Hand } from "next/font/google";
+import { Kalam, Patrick_Hand } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
 
 const hand = Patrick_Hand({ subsets: ["latin"], weight: "400", variable: "--font-hand", display: "swap" });
-const marker = Caveat({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-marker", display: "swap" });
+const marker = Kalam({ subsets: ["latin"], weight: ["700"], variable: "--font-marker", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Degree Planner",
+  title: "CourseBuddy",
   description: "Plan your UVM schedule and path to graduation.",
 };
 

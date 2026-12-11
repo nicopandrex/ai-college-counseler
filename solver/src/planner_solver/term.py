@@ -10,6 +10,7 @@ nothing unplannable (already taken / registered), prerequisites not definitely u
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from itertools import combinations
@@ -66,8 +67,20 @@ TIME_LIMIT_SECONDS = 10.0
 SCARCE_COURSES = 2  # a requirement with at most this many eligible courses this term...
 SCARCE_BONUS = 3  # ...gets its progress weighted this much more
 UNVERIFIED_PENALTY = 3  # half a course's progress: breaks ties, never outweighs real progress
+# an elective fills credits only: any degree course beats it, any stated preference outweighs it
+ELECTIVE_PENALTY = 2
+OTHER_SUBJECT_PENALTY = 4  # an elective outside their subjects: only when related ones fall short
+MIN_ELECTIVE_CREDITS = 3
+# not something to fill a schedule with: needs a sponsor, a program, or an application
+NOT_ELECTIVE = re.compile(
+    r"honors|internship|research|independent study|teaching|fellowship|thesis|practicum|"
+    r"\bLASP\b|\bCURE",
+    re.IGNORECASE,
+)
 LOAD_TYPES = frozenset({"credit_range", "course_count_range"})
 Lit = cp_model.IntVar
+# which courses may fill a credit load: none, the student's own subjects, or any subject
+Electives = Literal["none", "related", "any"]
 
 
 @dataclass(frozen=True)
@@ -87,6 +100,7 @@ class Schedule:
     soft_missed: list[str]
     requirements_covered: list[str]
     contributions: dict[str, list[str]] = field(default_factory=dict)  # req_id -> chosen courses
+    electives: list[str] = field(default_factory=list)  # chosen only to fill the credit load
 
 
 @dataclass
@@ -176,6 +190,7 @@ class _Ctx:
         self.objective_terms: list[tuple[int, Lit]] = []
         self.current = ""  # id of the constraint being encoded
         self.assignments: dict[str, tuple[dict[str, Lit], bool]] = {}
+        self.electives: frozenset[str] = frozenset()  # courses allowed only as filler
 
     def course(self, code: str) -> Course:
         return self.data.courses[code]
@@ -200,6 +215,25 @@ class _Ctx:
 
     def section_slots(self, day: str | None = None) -> list[Slot]:
         return [s for s in self.slots if day is None or s.day == day]
+
+
+def _overlapping(slots: list[Slot]) -> Iterable[tuple[Slot, Slot]]:
+    """Pairs of slots of different sections that overlap: a sweep per day, so a whole-catalog
+    elective pool doesn't mean comparing every slot with every other."""
+    by_day: dict[str, list[Slot]] = {}
+    for slot in slots:
+        by_day.setdefault(slot.day, []).append(slot)
+    seen: set[tuple[str, str]] = set()
+    for day_slots in by_day.values():
+        day_slots.sort(key=lambda s: s.start)
+        for i, a in enumerate(day_slots):
+            for b in day_slots[i + 1 :]:
+                if b.start >= a.end:
+                    break  # sorted by start: nothing later overlaps a
+                pair = (a.section, b.section) if a.section < b.section else (b.section, a.section)
+                if a.section != b.section and _overlap(a, b) and pair not in seen:
+                    seen.add(pair)
+                    yield a, b
 
 
 def _overlap(a: Slot, b: Slot) -> bool:
@@ -505,10 +539,61 @@ ESTIMATED = {"difficulty_load"}
 # -- model building -----------------------------------------------------------------------------
 
 
+def _same_course(title: str) -> str:
+    """A title without its lab marker, to spot one course listed twice."""
+    return re.sub(r"\s*(w/|with )?lab$", "", title.strip(), flags=re.IGNORECASE).lower()
+
+
+def _number(code: str) -> int:
+    """The catalog number of "MATH 1234" (0 when it has none)."""
+    number = code.partition(" ")[2][:4]
+    return int(number) if number.isdigit() else 0
+
+
+def _elective_pool(
+    data: TermData, student: StudentTerm, degree: set[str], scope: Electives
+) -> dict[str, int]:
+    """Courses that may fill a credit load -> their objective penalty. "related": a subject
+    the student studies (their open requirements or what they've taken); "any": every
+    subject, the student's own still preferred. Always undergraduate, prerequisites
+    definitely met, not
+    something that needs a sponsor or program, at least a full course (a 1-credit piece is
+    often a lab or seminar tied to another course), and not an intro course numbered below
+    one they've already taken in that subject (College Algebra after Calculus)."""
+    taken = student.unplannable_courses
+    subjects = {code.split()[0] for code in degree | taken}
+    highest: dict[str, int] = {}
+    for code in taken:
+        subject = code.split()[0]
+        highest[subject] = max(highest.get(subject, 0), _number(code))
+    pool: dict[str, int] = {}
+    if scope == "none":
+        return pool
+    for code, course in data.courses.items():
+        subject = code.split()[0]
+        if (
+            (subject in subjects or scope == "any")
+            and code not in degree
+            and code not in taken
+            and course.credits >= MIN_ELECTIVE_CREDITS
+            and course.level < 5000
+            and not NOT_ELECTIVE.search(course.title)
+            and not (course.level < 2000 and _number(code) < highest.get(subject, 0))
+            and prereq_met(course.prereq, student) == "yes"
+        ):
+            pool[code] = ELECTIVE_PENALTY if subject in subjects else OTHER_SUBJECT_PENALTY
+    return pool
+
+
 def _eligible_sections(
-    data: TermData, student: StudentTerm, spec: ConstraintSpec
+    data: TermData, student: StudentTerm, spec: ConstraintSpec, electives: Electives = "none"
 ) -> tuple[
-    list[Section], dict[str, set[str]], list[str], dict[str, list[str]], dict[str, list[str]]
+    list[Section],
+    dict[str, set[str]],
+    list[str],
+    dict[str, list[str]],
+    dict[str, list[str]],
+    dict[str, int],
 ]:
     warnings: list[str] = []
     unchecked: dict[str, list[str]] = {}  # allowed, but part of the prerequisite is unverified
@@ -529,6 +614,7 @@ def _eligible_sections(
     wanted = set().union(*requirement_courses.values()) if requirement_courses else set()
     requested = {c.params.get("course", "") for c in spec.constraints if c.type == "include_course"}
     wanted |= requested
+    filler = _elective_pool(data, student, wanted, electives)
     for c in spec.constraints:
         if c.type == "instructor_preference" and c.params.get("course"):
             wanted.add(c.params["course"])
@@ -539,7 +625,7 @@ def _eligible_sections(
                 if any(instructor_matches(c.params["name"], n) for n in s.instructors)
             }
     sections = []
-    for code in sorted(wanted - student.unplannable_courses):
+    for code in sorted((wanted | filler.keys()) - student.unplannable_courses):
         course = data.courses.get(code)
         if course is None:
             continue
@@ -553,9 +639,20 @@ def _eligible_sections(
         sections.extend(
             s
             for s in data.sections
-            if s.course == code and (named or s.meetings or s.modality == "online")
+            if s.course == code
+            and (named or s.meetings or s.modality == "online")
+            and not (code in filler and s.seats_open == 0)  # never fill with a full section
         )  # in person with no set time = arranged (thesis, TBA): only when asked for by name
-    return sections, requirement_courses, warnings, unchecked, blocked
+    # a filler course needs a section of every component it has (lecture and lab)
+    offered = {(s.course, s.component) for s in sections}
+    gone = {
+        s.course
+        for s in data.sections
+        if s.course in filler and (s.course, s.component) not in offered
+    }
+    sections = [s for s in sections if s.course not in gone]
+    kept = {code: penalty for code, penalty in filler.items() if code not in gone}
+    return sections, requirement_courses, warnings, unchecked, blocked, kept
 
 
 def _build(
@@ -566,9 +663,12 @@ def _build(
     requirement_courses: dict[str, set[str]],
     blocked: dict[str, list[str]],
     unchecked: dict[str, list[str]],
+    electives: dict[str, int] | None = None,  # filler course -> penalty
 ) -> tuple[_Ctx, dict[str, Lit]]:
+    electives = electives or {}
     ctx = _Ctx(data, student, sections, requirement_courses, blocked)
     ctx.unchecked = set(unchecked)
+    ctx.electives = frozenset(electives)
     model = ctx.model
     # physical rules
     for code, course_sections in ctx.by_course.items():
@@ -577,9 +677,8 @@ def _build(
                 sum(ctx.x[s.section_id] for s in course_sections if s.component == component)
                 == ctx.y[code]
             )
-    for a, b in combinations(ctx.slots, 2):
-        if a.section != b.section and _overlap(a, b):
-            model.AddBoolOr([ctx.x[a.section].Not(), ctx.x[b.section].Not()])
+    for a, b in _overlapping(ctx.slots):
+        model.AddBoolOr([ctx.x[a.section].Not(), ctx.x[b.section].Not()])
 
     holds: dict[str, Lit] = {}
     for constraint in spec.constraints:
@@ -607,6 +706,17 @@ def _build(
     for code in ctx.unchecked:
         if code in ctx.y:
             ctx.objective_terms.append((-UNVERIFIED_PENALTY, ctx.y[code]))
+    # one course under two numbers ("The Human Body" and "... w/lab", cross-listed levels)
+    # is never two electives, nor an elective next to the degree course it duplicates
+    by_title: dict[str, list[str]] = {}
+    for code in ctx.y:
+        by_title.setdefault(_same_course(ctx.course(code).title), []).append(code)
+    for codes in by_title.values():
+        if len(codes) > 1 and any(c in ctx.electives for c in codes):
+            model.Add(sum(ctx.y[c] for c in codes) <= 1)
+    for code, penalty in electives.items():  # as few electives as the load allows
+        if code in ctx.y:
+            ctx.objective_terms.append((-penalty, ctx.y[code]))
     # tie-break: progress toward each open requirement, capped at what it still needs
     for req_id, courses in requirement_courses.items():
         available = [c for c in courses if c in ctx.y]
@@ -693,6 +803,7 @@ def _schedules(
                         for r, cs in sorted(requirement_courses.items())
                         if cs & set(courses)
                     },
+                    electives=sorted(ctx.electives & set(courses)),
                 )
             )
             if distinct_by == "courses":
@@ -809,15 +920,50 @@ def _missed(
     return found
 
 
+def max_credits(
+    spec: ConstraintSpec,
+    data: TermData,
+    student: StudentTerm,
+    skip: Iterable[str] = (),
+    electives: Electives = "none",
+    cap: float | None = None,
+) -> float:
+    """The most credits one schedule can hold under the spec's hard rules, leaving out the
+    ids in `skip` (e.g. a load that can't be reached). 0 when nothing fits. With `cap`, the
+    search stops there: "can this reach 12?" is quick even over a whole-catalog pool."""
+    sections, requirement_courses, _, unchecked, blocked, filler = _eligible_sections(
+        data, student, spec, electives
+    )
+    ctx, holds = _build(
+        spec, data, student, sections, requirement_courses, blocked, unchecked, filler
+    )
+    if not ctx.y:
+        return 0.0
+    left_out = set(skip)
+    hard = [lit for cid, lit in _hard(spec, holds).items() if cid not in left_out]
+    total = sum(int(round(ctx.course(c).credits * 2)) * y for c, y in ctx.y.items())
+    if cap is not None:
+        ctx.model.Add(total <= int(round(cap * 2)))
+    ctx.model.Maximize(total)  # replaces the preference objective: only the load matters here
+    solver, status = _solve(ctx, hard)
+    return solver.Value(total) / 2 if _feasible(status) else 0.0
+
+
 def solve_term(
-    spec: ConstraintSpec, data: TermData, student: StudentTerm, limit: int = MAX_SCHEDULES
+    spec: ConstraintSpec,
+    data: TermData,
+    student: StudentTerm,
+    limit: int = MAX_SCHEDULES,
+    electives: Electives = "none",  # may fill the credit load with courses outside the degree
 ) -> TermResult:
-    sections, requirement_courses, warnings, unchecked, blocked = _eligible_sections(
-        data, student, spec
+    sections, requirement_courses, warnings, unchecked, blocked, filler = _eligible_sections(
+        data, student, spec, electives
     )
     if not data.prereqs_loaded:
         warnings.insert(0, "prerequisites were not checked: catalog prerequisite data isn't loaded")
-    ctx, holds = _build(spec, data, student, sections, requirement_courses, blocked, unchecked)
+    ctx, holds = _build(
+        spec, data, student, sections, requirement_courses, blocked, unchecked, filler
+    )
     warnings += ctx.warnings
     hard = _hard(spec, holds)
 
@@ -832,7 +978,7 @@ def solve_term(
         relaxations = []
         for cid in sorted(core, key=lambda c: (weights[c], c)):
             ctx_r, holds_r = _build(
-                spec, data, student, sections, requirement_courses, blocked, unchecked
+                spec, data, student, sections, requirement_courses, blocked, unchecked, filler
             )
             hard_r = [lit for c, lit in _hard(spec, holds_r).items() if c != cid]
             unlocked = len(_schedules(ctx_r, spec, holds_r, hard_r, requirement_courses, limit))
@@ -857,7 +1003,9 @@ def solve_term(
         spec,
         data,
         student,
-        lambda: _build(spec, data, student, sections, requirement_courses, blocked, unchecked),
+        lambda: _build(
+            spec, data, student, sections, requirement_courses, blocked, unchecked, filler
+        ),
         requirement_courses,
         set(schedules[0].courses) if schedules else set(),
     )

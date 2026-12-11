@@ -20,12 +20,17 @@ export function WeekGrid({ sections }: { sections: ScheduleSection[] }) {
   const grid = layout(sections);
   const hours = Array.from({ length: grid.lastHour - grid.firstHour }, (_, i) => grid.firstHour + i);
   return (
-    <div className="sketch bg-paper px-2 pb-3 pt-1 shadow-[3px_4px_0_rgba(39,48,74,0.12)]">
+    // narrow screens scroll the week sideways rather than squeezing the classes unreadable
+    <div className="sketch thin-scroll overflow-x-auto bg-paper px-2 pb-3 pt-1 shadow-[3px_4px_0_rgba(39,48,74,0.12)]">
+      <div className="min-w-[540px]">
       <div className="flex">
         <div className="w-14 shrink-0" />
         {WEEKDAYS.map((d) => (
           <div key={d} className="flex-1 px-2 pb-1 pt-2 text-center">
-            <span className="font-marker text-2xl font-bold leading-none">{DAY_NAMES[d]}</span>
+            <span className="font-marker text-xl font-bold leading-none xl:text-2xl">
+              <span className="xl:hidden">{DAY_NAMES[d].slice(0, 3)}</span>
+              <span className="hidden xl:inline">{DAY_NAMES[d]}</span>
+            </span>
           </div>
         ))}
       </div>
@@ -95,6 +100,7 @@ export function WeekGrid({ sections }: { sections: ScheduleSection[] }) {
               ))}
           </div>
         ))}
+      </div>
       </div>
     </div>
   );

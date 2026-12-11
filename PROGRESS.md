@@ -272,6 +272,131 @@ Running log. Resume from **Current status**. Newest log entries at the top.
   (UVM publishes no caps).
 
 ## Log
+- **2026-12-11 (graduation outlook; concentration totals).** Owner: (1) "Also on your audit"
+  listed the concentration and minor credit totals as having no course list, though the
+  concentration's courses are on the audit; (2) "Can I graduate in two semesters?" was
+  declined. Fixes: `bridge.unplanned` skips a block's own credit total when that block's
+  requirements are planned (the courses are what fill it). New `planner_chat.outlook`
+  answers graduation-timeline questions with arithmetic on audit facts only: credits still
+  needed (degree total), the open requirements' stated amounts (a course counted as 3), and
+  the load band (19 max, 12 full time). It says whether N semesters fit at 19 a term, or the
+  minimum semesters, and always names offerings/prerequisites and the advisor as the caveat.
+  Used for plan-mode requests (which still don't schedule past the target term) and for any
+  question mentioning graduating / semesters left. No translator prompt change, so the eval
+  cassettes are untouched. Tests: `chat/tests/test_outlook.py`, two session tests, one
+  bridge test.
+- **2026-12-11 (audit reading: ~120 s -> ~45 s).** Owner: reading an audit took ~120 s.
+  Measured on a real audit (8k tokens in, 11k JSON out): time is Gemini's hidden thinking at
+  effort "high" (a 2k-char part took 28 s; a follow-up for a few rows took 49-69 s), not
+  output length. Two changes: (1) long audits (rendered > PART_CHARS=4500) are split by
+  block, in document order, into up to 6 parts sent at once (`pipeline.split` / `combine`;
+  each part repeats the AUDIT SUMMARY and says it is part n of m; follow-ups go only to the
+  part holding the missing ids); short audits, incl. every test fixture, stay one request,
+  unchanged. (2) extraction effort "high" -> "low": the layout pass already supplies ids,
+  icon statuses and course lines, and finalize rebuilds courses from the PDF. Real audit,
+  parts + low: 43-45 s, all 61 requirements with identical statuses, same planning targets,
+  fewer validator issues than at high (high + parts: 59-125 s). Exceptions now kept once
+  even when two parts word them differently. Also fixed (pre-existing): a "W" (withdrawn)
+  course was rebuilt as complete, so the planner wouldn't offer it again; schools list
+  `withdrawn_grades` (UVM: W) and those lines are skipped. Upload page: the privacy line is
+  gone (owner), loading steps retimed for ~40 s.
+- **2026-12-10 (product polish: chat, loading, My audit).** Owner asked for a
+  smoother, Claude-like chat and a cleaner product overall. Chat: the newest reply types out
+  (~1.5 s, tap to finish; off with reduced motion), replies render as paragraphs and lists
+  (server text untouched), bobbing-dots indicator whose label moves on as a turn runs long,
+  starter chips before the first message, auto-growing input that refocuses on desktop,
+  follows new text unless the student scrolled up, and failed turns show in the chat with
+  "Try again" (network/5xx errors in plain words). Upload: a step-by-step loading card with
+  an easing progress bar, elapsed time and rotating tips (one request, so the steps run on a
+  timer matched to typical durations; the bar never reaches 100% before the answer). New
+  "My audit" page (desktop header switch; phone tab): programs, catalog year, GPA, credit
+  bar, requirements grouped by program with done / in progress / still needed and the
+  courses the audit applied, a "only what I still need" filter, and courses by term with
+  grades. Served by `GET /api/sessions/{id}/record` from `planner_ingest.record`
+  (extraction + derive_state only). An automatic first plan on arrival was tried and
+  removed at the owner's request: the calendar stays empty until the student asks. The
+  welcome is split into paragraphs. Header has "start over". `next.config` takes NEXT_DIST_DIR so a
+  second copy can run beside `npm run dev` (used for headless-Chrome screenshots).
+- **2026-12-10 (nothing open on the audit is dropped).** Owner: the total must come from the
+  audit (it does: the largest credit_total block's own count, nothing hardcoded) and every
+  gen-ed and credit requirement must be accounted for. `student_term` silently skipped open
+  requirements it couldn't turn into a course list. Now: (1) "@ @ with attribute = D1 or D2"
+  (either spelling) yields one selector per attribute (it used to yield one unmatched
+  selector); "@ 3@" any-subject lists carry forward; (2) a gen-ed written as a credit total
+  ("3 credits in D1 and 3 more in D1 or D2") is planned from the attribute codes it names,
+  with the amount from "need N more credits"; (3) `bridge.unplanned` lists every other open
+  leaf (minor/concentration credit totals, unparsed oddities) with the audit's "N more
+  credits", skipping GPA floors and "See X section" pointer rows. These go to
+  `facts.also_needed` and the panel's "Also on your audit" list. Real audit: Concentration
+  12 more credits, Minor 9 more credits. The sample's placeholder "bs" header row is gone.
+- **2026-12-10 (credits left to graduate).** The owner read the sample's "Still needed" list
+  (~27 credits) against "30 + 14 in progress" and rightly said that can't add up to 120. Two
+  fixes. (1) The sample student was too thin: it now has 19 open requirements on real Spring
+  2027 courses (CS 2250, 2300, 3240, 3050, 3010/3220, 3920, STAT 2510/2430, a second lab
+  science, AH3, D2, GC1, a second S1, plus the old ones), about 65 credits, with the rest of
+  the 76 left as free electives, as on a real audit. (2) Any audit: `facts` now carries the
+  degree's total and the audit's own "you need N more credits" (largest credit_total block,
+  preferring the row with a still-needed line). The header says "of 120" and the degree
+  progress panel ends with "N more credits to reach 120 (after Plan A)", explaining that
+  credits the listed requirements don't use are free electives. Real audit: 17 of 120.
+- **2026-12-10 (self-designed concentrations).** An ENSC self-designed concentration block
+  has no "N Classes in ..." line: it says "See your advisor ... You still need 12 more
+  credits." and the advisor attaches each approved course as an "Apply NR 4500 here."
+  exception. Extraction already captured those exceptions, but `student_term` found no
+  selectors and silently dropped the requirement. Now, as a last resort, the bridge takes
+  the "Apply X here" courses (exceptions on that req_id, or the same text in the still-needed
+  line) as the course list and "need N more credits/classes" as the amount. On the real audit
+  the concentration becomes 12 credits from 15 approved courses, and the default plan picks
+  BIOL 4260 and WFB 3240 (WFB 3240 also counts for the minor).
+- **2026-12-10 (sample student for the CS fair).** Visitors won't have an audit PDF, so the
+  upload page has "no audit handy? try a sample student". `data/uvm/sample_audit.json` is a
+  made-up sophomore BS CS major (catalog 2025-26, 30 + 14 IP credits) written directly in the
+  ExtractedAudit shape (no PDF, no LLM to read it; parse_notes says it's made up). It has
+  open major requirements on real Spring 2027 courses (CS 2240, CS 2210, MATH 2522/2544, 9 cr
+  of CS 3@) and open gen eds (AH1, D1, SU). `POST /api/sessions/sample` opens it and the
+  welcome says "This is a made-up sample student (not a real audit)". Opening costs nothing;
+  chat messages still use the translator as usual. 1.7 s to open. 289 Python + 12 web tests.
+- **2026-12-09 (elective tiers + phones; owner request).** Filling order is now: open
+  requirements (gen eds included: they're requirements on the audit) → electives in the
+  student's subjects → electives in any subject (same quality rules; OTHER_SUBJECT_PENALTY=4
+  so their own subjects still win). `Electives = "none"|"related"|"any"`; the session tries
+  related, then any. One course under two numbers (title equal after dropping "w/lab") is
+  never picked twice. Slot overlaps now use a per-day sweep (`_overlapping`) instead of all
+  pairs; `max_credits(cap=…)` stops at the load being asked about (10.6 s → 0.5 s over the
+  271-course any-subject pool). Web on phones (< lg): one page at a time with Plan / Catalog /
+  Chat tabs at the bottom (dot = news on the other tab), catalog full-screen, the week scrolls
+  sideways (min 540 px, short day names below xl), 16 px inputs so iOS doesn't zoom, smaller
+  header. Desktop layout unchanged. 287 Python + 12 web tests green.
+- **2026-12-09 (electives fill the load; owner request).** When a credit load (the full-time
+  default or one the student stated) is in the conflict, the session re-solves with
+  `solve_term(..., electives=True)`: the solver may add filler courses from `_elective_pool`:
+  same subjects as their open requirements or taken courses, undergraduate, prerequisites
+  definitely met, 3+ credits (1-credit pieces are often co-requisite labs), not
+  honors/internship/research/independent study/teaching/thesis/practicum/LASP/CURE, not a
+  1000-level course numbered below one they've taken in that subject, never a full section.
+  A small objective penalty (ELECTIVE_PENALTY=2) means any degree course beats an elective
+  and stated preferences outweigh it. Schedules carry `electives`; the web tags them
+  "elective · fills your credit load", the CLI says "→ elective: fills your credit load". The
+  reply says once: "The courses that count toward your degree don't add up to … so I filled
+  the rest with electives in subjects you study". On the owner's audit, "light, Fridays off"
+  now gives 12-credit plans instead of a 4-credit trade-off; ~0.5 s per solve. The fitted-load
+  path (below) still applies when even electives can't reach the load. Open question: is the
+  "related subjects" pool the right notion of elective? 285 Python + 12 web tests green.
+- **2026-12-09 (unreachable load).** Owner hit a dead-end loop: on their audit the courses that
+  count toward the degree add up to only 11 credits (4 with Fridays off), so the system's own
+  full-time band (12–19) was always "the conflict", its only fix was "drop it", and dropping
+  it was refused (LOAD_STAYS). Now: when `default_credits` is in the conflict, the session
+  asks the solver for the most credits that fit (`term.max_credits`), lowers the band to that
+  (described as "the most credits that fit") and plans it. When the student's own must-haves
+  cost credits, the reply leads with that trade-off (owner request): "“Fridays free” can't be
+  met with a full-time schedule: with it, only 4 credits ... Without it, 11 would fit", with a
+  "Drop “Fridays free” → 11 credits" button; otherwise it says the degree courses alone fall
+  short and points to electives. Default-load relaxations are never offered. A stated load that can't be reached
+  gets "The most that fits is N credits" + a "Plan N credits" button. Web fixes are now chat
+  buttons (`/fix N`, `/drop <id>`, `/load <id> <min>`; deterministic, no LLM). The full-time
+  note moved after the solve so it isn't said when the band was lowered. Also: dev server
+  listens on the LAN (`next dev -H 0.0.0.0`); web palette toned down (no pink/purple, Kalam
+  instead of Caveat). 282 Python + 12 web tests green.
 - **2026-11-25 (plan questions).** Owner: "if I do plan A how many more requirements do I
   have" couldn't be answered. New translator topic `plan_progress` with `question_plans`
   (letters; empty = the plan on screen), and a CURRENT PLANS block (letter, credits, courses,

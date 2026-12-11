@@ -1,0 +1,793 @@
+{
+ "student": {
+  "catalog_year": "2025-2026",
+  "programs": [
+   {
+    "type": "degree",
+    "name": "Bachelor of Science",
+    "degree": "Bachelor of Science"
+   },
+   {
+    "type": "major",
+    "name": "Computer Science",
+    "degree": null
+   }
+  ],
+  "class_standing": "Sophomore",
+  "overall_credits_earned": 30,
+  "overall_credits_in_progress": 14,
+  "overall_gpa": 3.5
+ },
+ "courses_taken": [
+  {
+   "code": "CS 1210",
+   "title": "Computer Programming I",
+   "credits": 3,
+   "grade": "A",
+   "term": "Fall 2025",
+   "status": "complete",
+   "applied_to_req_ids": [
+    "cs_prog1"
+   ],
+   "source_quote": "CS 1210 Computer Programming I A Fall 2025"
+  },
+  {
+   "code": "MATH 1234",
+   "title": "Calculus I",
+   "credits": 4,
+   "grade": "B+",
+   "term": "Fall 2025",
+   "status": "complete",
+   "applied_to_req_ids": [
+    "cs_calc1"
+   ],
+   "source_quote": "MATH 1234 Calculus I B+ Fall 2025"
+  },
+  {
+   "code": "ENGL 1001",
+   "title": "Written Expression",
+   "credits": 3,
+   "grade": "A-",
+   "term": "Fall 2025",
+   "status": "complete",
+   "applied_to_req_ids": [
+    "ge_wil1"
+   ],
+   "source_quote": "ENGL 1001 Written Expression A- Fall 2025"
+  },
+  {
+   "code": "PSYS 1400",
+   "title": "Intro to Psychological Science",
+   "credits": 3,
+   "grade": "B",
+   "term": "Fall 2025",
+   "status": "complete",
+   "applied_to_req_ids": [
+    "ge_s1"
+   ],
+   "source_quote": "PSYS 1400 Intro to Psychological Science B Fall 2025"
+  },
+  {
+   "code": "BIOL 1400",
+   "title": "Principles of Biology 1",
+   "credits": 4,
+   "grade": "B+",
+   "term": "Spring 2026",
+   "status": "complete",
+   "applied_to_req_ids": [
+    "ge_n1"
+   ],
+   "source_quote": "BIOL 1400 Principles of Biology 1 B+ Spring 2026"
+  },
+  {
+   "code": "CS 1640",
+   "title": "Discrete Structures",
+   "credits": 3,
+   "grade": "A",
+   "term": "Spring 2026",
+   "status": "complete",
+   "applied_to_req_ids": [
+    "cs_discrete"
+   ],
+   "source_quote": "CS 1640 Discrete Structures A Spring 2026"
+  },
+  {
+   "code": "STAT 1410",
+   "title": "Basic Statistical Methods 1",
+   "credits": 3,
+   "grade": "A-",
+   "term": "Spring 2026",
+   "status": "complete",
+   "applied_to_req_ids": [
+    "ge_qr"
+   ],
+   "source_quote": "STAT 1410 Basic Statistical Methods 1 A- Spring 2026"
+  },
+  {
+   "code": "MUS 1010",
+   "title": "Music in Our Lives",
+   "credits": 3,
+   "grade": "A",
+   "term": "Spring 2026",
+   "status": "complete",
+   "applied_to_req_ids": [
+    "ge_ah2"
+   ],
+   "source_quote": "MUS 1010 Music in Our Lives A Spring 2026"
+  },
+  {
+   "code": "COMU 1000",
+   "title": "Communication Skills",
+   "credits": 4,
+   "grade": "B+",
+   "term": "Spring 2026",
+   "status": "complete",
+   "applied_to_req_ids": [],
+   "source_quote": "COMU 1000 Communication Skills B+ Spring 2026"
+  },
+  {
+   "code": "CS 2100",
+   "title": "Intermediate Programming",
+   "credits": 4,
+   "grade": "IP",
+   "term": "Fall 2026",
+   "status": "in_progress",
+   "applied_to_req_ids": [
+    "cs_prog2"
+   ],
+   "source_quote": "CS 2100 Intermediate Programming IP (4) Fall 2026"
+  },
+  {
+   "code": "MATH 1248",
+   "title": "Calculus II",
+   "credits": 4,
+   "grade": "IP",
+   "term": "Fall 2026",
+   "status": "in_progress",
+   "applied_to_req_ids": [
+    "cs_calc2"
+   ],
+   "source_quote": "MATH 1248 Calculus II IP (4) Fall 2026"
+  },
+  {
+   "code": "CS 2500",
+   "title": "Intro to Database Systems",
+   "credits": 3,
+   "grade": "IP",
+   "term": "Fall 2026",
+   "status": "in_progress",
+   "applied_to_req_ids": [
+    "cs_intermediate"
+   ],
+   "source_quote": "CS 2500 Intro to Database Systems IP (3) Fall 2026"
+  },
+  {
+   "code": "ECON 1400",
+   "title": "Principles of Macroeconomics",
+   "credits": 3,
+   "grade": "IP",
+   "term": "Fall 2026",
+   "status": "in_progress",
+   "applied_to_req_ids": [],
+   "source_quote": "ECON 1400 Principles of Macroeconomics IP (3) Fall 2026"
+  }
+ ],
+ "courses_not_used": [],
+ "requirements": [
+  {
+   "req_id": "bs_total",
+   "title": "Total Credit Requirement",
+   "program": "Bachelor of Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "credit_total",
+    "count": 120,
+    "constraints_text": null
+   },
+   "still_needed_text": "120 credits are required. You currently have 44 (including in-progress courses); you need 76 more credits.",
+   "satisfied_by": [],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Total Credit Requirement"
+  },
+  {
+   "req_id": "cs_prog1",
+   "title": "Computer Programming I",
+   "program": "Computer Science",
+   "status": "complete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "CS 1210"
+    ]
+   },
+   "still_needed_text": null,
+   "satisfied_by": [
+    "CS 1210"
+   ],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Computer Programming I"
+  },
+  {
+   "req_id": "cs_prog2",
+   "title": "Intermediate Programming",
+   "program": "Computer Science",
+   "status": "in_progress",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "CS 2100"
+    ]
+   },
+   "still_needed_text": null,
+   "satisfied_by": [
+    "CS 2100"
+   ],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Intermediate Programming"
+  },
+  {
+   "req_id": "cs_discrete",
+   "title": "Discrete Structures",
+   "program": "Computer Science",
+   "status": "complete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "CS 1640"
+    ]
+   },
+   "still_needed_text": null,
+   "satisfied_by": [
+    "CS 1640"
+   ],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Discrete Structures"
+  },
+  {
+   "req_id": "cs_calc1",
+   "title": "Calculus I",
+   "program": "Computer Science",
+   "status": "complete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "MATH 1234"
+    ]
+   },
+   "still_needed_text": null,
+   "satisfied_by": [
+    "MATH 1234"
+   ],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Calculus I"
+  },
+  {
+   "req_id": "cs_calc2",
+   "title": "Calculus II",
+   "program": "Computer Science",
+   "status": "in_progress",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "MATH 1248"
+    ]
+   },
+   "still_needed_text": null,
+   "satisfied_by": [
+    "MATH 1248"
+   ],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Calculus II"
+  },
+  {
+   "req_id": "cs_dsa",
+   "title": "Data Structures & Algorithms",
+   "program": "Computer Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "CS 2240"
+    ]
+   },
+   "still_needed_text": "1 Class in CS 2240",
+   "satisfied_by": [],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Data Structures & Algorithms"
+  },
+  {
+   "req_id": "cs_org",
+   "title": "Computer Organization",
+   "program": "Computer Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "CS 2210"
+    ]
+   },
+   "still_needed_text": "1 Class in CS 2210",
+   "satisfied_by": [],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Computer Organization"
+  },
+  {
+   "req_id": "cs_theory",
+   "title": "Computability & Complexity",
+   "program": "Computer Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "CS 2250"
+    ]
+   },
+   "still_needed_text": "1 Class in CS 2250",
+   "satisfied_by": [],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Computability & Complexity"
+  },
+  {
+   "req_id": "cs_advprog",
+   "title": "Advanced Programming",
+   "program": "Computer Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "CS 2300"
+    ]
+   },
+   "still_needed_text": "1 Class in CS 2300",
+   "satisfied_by": [],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Advanced Programming"
+  },
+  {
+   "req_id": "cs_linear",
+   "title": "Linear Algebra",
+   "program": "Computer Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "MATH 2522",
+     "MATH 2544"
+    ]
+   },
+   "still_needed_text": "1 Class in MATH 2522 or 2544",
+   "satisfied_by": [],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Linear Algebra"
+  },
+  {
+   "req_id": "cs_prob",
+   "title": "Probability & Statistics",
+   "program": "Computer Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "STAT 2510",
+     "STAT 2430"
+    ]
+   },
+   "still_needed_text": "1 Class in STAT 2510 or 2430",
+   "satisfied_by": [],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Probability & Statistics"
+  },
+  {
+   "req_id": "cs_algo",
+   "title": "Algorithm Design & Analysis",
+   "program": "Computer Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "CS 3240"
+    ]
+   },
+   "still_needed_text": "1 Class in CS 3240",
+   "satisfied_by": [],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Algorithm Design & Analysis"
+  },
+  {
+   "req_id": "cs_swe",
+   "title": "Software Engineering",
+   "program": "Computer Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "CS 3050"
+    ]
+   },
+   "still_needed_text": "1 Class in CS 3050",
+   "satisfied_by": [],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Software Engineering"
+  },
+  {
+   "req_id": "cs_systems",
+   "title": "Systems: OS or Architecture",
+   "program": "Computer Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "CS 3010",
+     "CS 3220"
+    ]
+   },
+   "still_needed_text": "1 Class in CS 3010 or 3220",
+   "satisfied_by": [],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Systems: OS or Architecture"
+  },
+  {
+   "req_id": "cs_intermediate",
+   "title": "Intermediate CS: 6 credits",
+   "program": "Computer Science",
+   "status": "in_progress",
+   "rule": {
+    "kind": "course_list",
+    "count": 6,
+    "count_unit": "credits",
+    "from": [
+     "CS 2@"
+    ]
+   },
+   "still_needed_text": "3 Credits in CS 2@",
+   "satisfied_by": [
+    "CS 2500"
+   ],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Intermediate CS: 6 credits"
+  },
+  {
+   "req_id": "cs_advanced",
+   "title": "Advanced CS electives: 9 credits",
+   "program": "Computer Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 9,
+    "count_unit": "credits",
+    "from": [
+     "CS 3@"
+    ]
+   },
+   "still_needed_text": "9 Credits in CS 3@",
+   "satisfied_by": [],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Advanced CS electives: 9 credits"
+  },
+  {
+   "req_id": "cs_seminar",
+   "title": "Senior Seminar",
+   "program": "Computer Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "CS 3920"
+    ]
+   },
+   "still_needed_text": "1 Class in CS 3920",
+   "satisfied_by": [],
+   "has_wildcard": false,
+   "confidence": 0.95,
+   "source_quote": "Senior Seminar"
+  },
+  {
+   "req_id": "cs_science",
+   "title": "Second lab science",
+   "program": "Computer Science",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = N1"
+    ]
+   },
+   "still_needed_text": "1 Class in @ @ with attribute = N1",
+   "satisfied_by": [],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Second lab science"
+  },
+  {
+   "req_id": "ge_wil1",
+   "title": "Writing & Information Literacy 1",
+   "program": "General Education",
+   "status": "complete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = WIL1"
+    ]
+   },
+   "still_needed_text": null,
+   "satisfied_by": [
+    "ENGL 1001"
+   ],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Writing & Information Literacy 1"
+  },
+  {
+   "req_id": "ge_qr",
+   "title": "Quantitative Reasoning",
+   "program": "General Education",
+   "status": "complete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = QR"
+    ]
+   },
+   "still_needed_text": null,
+   "satisfied_by": [
+    "STAT 1410"
+   ],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Quantitative Reasoning"
+  },
+  {
+   "req_id": "ge_n1",
+   "title": "Natural Science with Lab",
+   "program": "General Education",
+   "status": "complete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = N1"
+    ]
+   },
+   "still_needed_text": null,
+   "satisfied_by": [
+    "BIOL 1400"
+   ],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Natural Science with Lab"
+  },
+  {
+   "req_id": "ge_s1",
+   "title": "Social Sciences",
+   "program": "General Education",
+   "status": "complete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = S1"
+    ]
+   },
+   "still_needed_text": null,
+   "satisfied_by": [
+    "PSYS 1400"
+   ],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Social Sciences"
+  },
+  {
+   "req_id": "ge_ah2",
+   "title": "Arts & Humanities: Fine Arts",
+   "program": "General Education",
+   "status": "complete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = AH2"
+    ]
+   },
+   "still_needed_text": null,
+   "satisfied_by": [
+    "MUS 1010"
+   ],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Arts & Humanities: Fine Arts"
+  },
+  {
+   "req_id": "ge_ah1",
+   "title": "Arts & Humanities: Humanities",
+   "program": "General Education",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = AH1"
+    ]
+   },
+   "still_needed_text": "1 Class in @ @ with attribute = AH1",
+   "satisfied_by": [],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Arts & Humanities: Humanities"
+  },
+  {
+   "req_id": "ge_d1",
+   "title": "Diversity: Race & Racism in the US",
+   "program": "General Education",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = D1"
+    ]
+   },
+   "still_needed_text": "1 Class in @ @ with attribute = D1",
+   "satisfied_by": [],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Diversity: Race & Racism in the US"
+  },
+  {
+   "req_id": "ge_sustain",
+   "title": "Sustainability",
+   "program": "General Education",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = SU"
+    ]
+   },
+   "still_needed_text": "1 Class in @ @ with attribute = SU",
+   "satisfied_by": [],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Sustainability"
+  },
+  {
+   "req_id": "ge_ah3",
+   "title": "Arts & Humanities: Literature",
+   "program": "General Education",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = AH3"
+    ]
+   },
+   "still_needed_text": "1 Class in @ @ with attribute = AH3",
+   "satisfied_by": [],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Arts & Humanities: Literature"
+  },
+  {
+   "req_id": "ge_d2",
+   "title": "Diversity: Human & Societal Diversity",
+   "program": "General Education",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = D2"
+    ]
+   },
+   "still_needed_text": "1 Class in @ @ with attribute = D2",
+   "satisfied_by": [],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Diversity: Human & Societal Diversity"
+  },
+  {
+   "req_id": "ge_gc1",
+   "title": "Global Citizenship",
+   "program": "General Education",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = GC1"
+    ]
+   },
+   "still_needed_text": "1 Class in @ @ with attribute = GC1",
+   "satisfied_by": [],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Global Citizenship"
+  },
+  {
+   "req_id": "ge_s2",
+   "title": "Second social science",
+   "program": "General Education",
+   "status": "incomplete",
+   "rule": {
+    "kind": "course_list",
+    "count": 1,
+    "count_unit": "courses",
+    "from": [
+     "@ @ with attribute = S1"
+    ]
+   },
+   "still_needed_text": "1 Class in @ @ with attribute = S1",
+   "satisfied_by": [],
+   "has_wildcard": true,
+   "confidence": 0.95,
+   "source_quote": "Second social science"
+  }
+ ],
+ "exceptions": [],
+ "parse_notes": [
+  "Sample student for demos: made up, not a real person or audit."
+ ]
+}

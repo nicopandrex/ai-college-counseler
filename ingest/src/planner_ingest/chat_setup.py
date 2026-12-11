@@ -11,17 +11,25 @@ from planner_chat.phrasing import Phraser, instructor_names
 from planner_chat.session import ChatSession, StudentFacts
 from planner_chat.translator import PURPOSE as TRANSLATE
 from planner_chat.translator import TranslatorContext
-from planner_ingest.bridge import student_term
-from planner_ingest.extraction import ExtractedAudit
+from planner_ingest.bridge import remaining_amount, student_term, unplanned
+from planner_ingest.extraction import CreditTotalRule, ExtractedAudit, Requirement
 from planner_ingest.pipeline import PURPOSE, extract_audit
+from planner_ingest.record import audit_record
 from planner_ingest.state import Assumptions, derive_state
 from planner_ingest.uvm.parse import default_credit_range, load_capabilities, preferred_credit_range
-from planner_ingest.uvm.store import load_term, soc_term
+from planner_ingest.uvm.store import DATA, load_term, soc_term
 from planner_llm import LLMGateway
 from planner_solver.domain import StudentTerm, TermData
 from planner_solver.validation import SchoolCapabilities, ValidationContext
 
 OUT_OF_SCOPE_LOG = Path(".planner/out_of_scope.jsonl")
+# a made-up student for demos (no PDF, no LLM to read it); committed, no real person's data
+SAMPLE_AUDIT = DATA / "sample_audit.json"
+
+
+def sample_audit(path: Path = SAMPLE_AUDIT) -> ExtractedAudit:
+    """The demo student, already in the shape an extracted audit has."""
+    return ExtractedAudit.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def read_audit(pdf: Path, gateway: LLMGateway | None = None) -> ExtractedAudit:
@@ -55,9 +63,36 @@ def validation_context(
     )
 
 
+def _degree_block(audit: ExtractedAudit) -> Requirement | None:
+    """The degree's total-credit block: the largest credit total (others are residency or
+    minor totals); a degree often repeats it in a header row with no "still needed" line."""
+    totals = [r for r in audit.requirements if isinstance(r.rule, CreditTotalRule)]
+    return max(totals, key=lambda r: (r.rule.count, r.still_needed_text is not None), default=None)  # type: ignore[union-attr]
+
+
+def degree_total(audit: ExtractedAudit) -> tuple[float | None, float | None]:
+    """(120, 76) from the degree's total-credit block: its count and the audit's own
+    "you need 76 more credits". The largest credit total is the degree's; others are
+    residency or minor totals."""
+    block = _degree_block(audit)
+    if block is None:
+        return None, None
+    needed, unit = remaining_amount(block.still_needed_text)
+    if block.status == "complete":
+        needed = 0.0
+    return block.rule.count, needed if unit in (None, "credits") else None  # type: ignore[union-attr]
+
+
 def facts(audit: ExtractedAudit) -> StudentFacts:
     s = audit.student
+    required, remaining = degree_total(audit)
+    state = derive_state(audit)
+    block = _degree_block(audit)
+    also = unplanned(audit, state, student_term(audit, state), block.req_id if block else None)
     return StudentFacts(
+        also_needed=tuple(also),
+        credits_required=required,
+        credits_remaining=remaining,
         credits_earned=s.overall_credits_earned,
         credits_in_progress=s.overall_credits_in_progress,
         standing=re.sub(r"^\d+\s*-\s*", "", s.class_standing or "") or None,  # "03 - Junior"
@@ -103,6 +138,7 @@ def open_chat(
         out_of_scope_log,
         facts=facts(audit),
         what_if=what_if,
+        record=audit_record(audit, derive_state(audit)),
         phraser=phraser(term),
     )
 

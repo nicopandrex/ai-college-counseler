@@ -13,6 +13,7 @@ function section(id: string, days: string, start: number, end: number): Schedule
     online: false,
     meetings: days ? [{ days, start, end }] : [],
     counts_toward: [],
+    elective: false,
     warnings: [],
   };
 }

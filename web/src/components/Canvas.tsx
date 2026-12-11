@@ -50,7 +50,7 @@ function Box({ status }: { status: RequestStatus }) {
 const STATUS_NOTE: Record<RequestStatus, (plan: string) => string | null> = {
   met: () => null,
   missed: (plan) => `${plan} couldn't fit this one`,
-  clash: () => "clashes with another must-have (see the pink note)",
+  clash: () => "clashes with another must-have (see the orange note)",
   pending: () => null,
 };
 
@@ -64,7 +64,7 @@ export function Canvas({ view, index, busy, onPick, onDrop, onSend }: Props) {
   const met = statuses.filter((s) => s === "met").length;
 
   return (
-    <div className="space-y-8 px-8 py-6">
+    <div className="space-y-8 px-3 py-4 sm:px-8 sm:py-6">
       <section className="flex flex-wrap items-start gap-x-10 gap-y-4">
         <div className="min-w-0 flex-1">
           <Heading note={schedule && view.rules.length > 0 ? `${plan} meets ${met} of ${view.rules.length}` : null}>
@@ -115,7 +115,7 @@ export function Canvas({ view, index, busy, onPick, onDrop, onSend }: Props) {
         {view.schedules.length > 0 && (
           <div>
             <Heading>Pick a plan</Heading>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               {view.schedules.map((s, i) => (
                 <button
                   key={i}
@@ -139,10 +139,10 @@ export function Canvas({ view, index, busy, onPick, onDrop, onSend }: Props) {
 
       {view.status === "infeasible" && (
         <section
-          className="sketch tape relative max-w-3xl bg-hl-pink px-6 pb-4 pt-5 shadow-[3px_4px_0_rgba(39,48,74,0.12)]"
+          className="sketch tape relative max-w-3xl bg-hl-orange px-6 pb-4 pt-5 shadow-[3px_4px_0_rgba(39,48,74,0.12)]"
           style={{ transform: "rotate(-0.6deg)" }}
         >
-          <p className="font-marker text-2xl font-bold leading-none text-pen-red">Uh oh, these can&apos;t all fit!</p>
+          <p className="font-marker text-2xl font-bold leading-none text-pen-red">These can&apos;t all fit.</p>
           <ul className="mt-2 space-y-0.5">
             {view.conflict.map((c) => (
               <li key={c} className="flex items-center gap-2">
@@ -175,9 +175,9 @@ export function Canvas({ view, index, busy, onPick, onDrop, onSend }: Props) {
               className="sketch tape relative bg-hl-yellow px-7 py-4 text-center shadow-[3px_4px_0_rgba(39,48,74,0.12)]"
               style={{ transform: "rotate(2deg)" }}
             >
-              <p className="font-marker text-3xl font-bold leading-none">Nothing planned yet!</p>
+              <p className="font-marker text-3xl font-bold leading-none">Nothing planned yet</p>
               <p className="mt-1 text-pencil">
-                {view.status === "infeasible" ? "Pick a fix on the pink note ↑" : "Ask the assistant to build one →"}
+                {view.status === "infeasible" ? "Pick a fix on the orange note ↑" : "Ask the assistant to build one →"}
               </p>
             </div>
           </div>
@@ -209,6 +209,14 @@ export function Canvas({ view, index, busy, onPick, onDrop, onSend }: Props) {
                   <div className="text-sm text-pencil">
                     {s.when} · {s.instructors.join(", ") || "Instructor TBA"}
                   </div>
+                  {s.elective && (
+                    <div className="mt-2 border-t border-dashed border-ruled pt-1.5 text-sm">
+                      <span className="sketch sketch-thin bg-hl-slate px-2 font-marker text-base font-bold">
+                        elective
+                      </span>
+                      <span className="ml-2 text-pencil">fills your credit load</span>
+                    </div>
+                  )}
                   {s.counts_toward.length > 0 && (
                     <div className="mt-2 border-t border-dashed border-ruled pt-1.5 text-sm">
                       <span className="text-pencil">counts toward</span>
@@ -295,12 +303,52 @@ function Progress({ view, index, colorOf }: { view: View; index: number; colorOf
         </>
       )}
 
+      {view.facts.also_needed.length > 0 && (
+        <>
+          <h3 className="mt-5 font-marker text-xl font-bold text-pencil">Also on your audit</h3>
+          <p className="text-sm text-pencil">
+            Still open on your audit, but not a list of courses I can pick from. Plan these with your advisor.
+          </p>
+          <ul className="mt-1 grid gap-x-8 sm:grid-cols-2">
+            {view.facts.also_needed.map((r) => (
+              <li key={r.title} className="flex h-7 items-center gap-2" title={r.title}>
+                <Box status="pending" />
+                <span className="truncate">{r.title}</span>
+                <span className="ml-auto shrink-0 text-sm text-pencil">{r.note}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <CreditsLeft view={view} planned={schedule?.credits ?? 0} plan={plan} />
+
       {helped.length > 0 && (
         <p className="mt-4 text-sm text-pencil">
           A course can show up under more than one requirement; your audit decides whether it may count twice.
         </p>
       )}
     </section>
+  );
+}
+
+/** The degree's credit total, which the requirement list alone doesn't show: whatever the
+ * listed requirements don't cover is filled by electives. */
+function CreditsLeft({ view, planned, plan }: { view: View; planned: number; plan: string }) {
+  const { credits_required: total, credits_remaining: left } = view.facts;
+  if (!total || left === null) return null;
+  const after = Math.max(0, left - planned);
+  return (
+    <div className="mt-5 border-t-2 border-dashed border-pencil/40 pt-3">
+      <p className="font-marker text-xl font-bold">
+        {after} more credits to reach {total}
+        {planned > 0 && <span className="text-pencil"> after {plan}</span>}
+      </p>
+      <p className="text-sm text-pencil">
+        Your degree needs {total} credits in all. Credits the requirements above don't use up can be any
+        courses (free electives).
+      </p>
+    </div>
   );
 }
 
