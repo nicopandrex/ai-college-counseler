@@ -160,3 +160,11 @@ def test_the_sample_student_starts_without_an_upload_and_says_it_is_made_up(
     )
     turn = api.post(f"/api/sessions/{body['id']}/messages", json={"text": "Fridays off"}).json()
     assert turn["view"]["status"] == "ok" and provider.calls == 1
+
+
+def test_the_audit_record_is_served_when_the_session_has_one(tmp_path: Path) -> None:
+    api, _ = client(tmp_path, Script())
+    sid = api.post("/api/sessions", content=PDF, headers={"content-type": "application/pdf"})
+    sid = sid.json()["id"]
+    assert api.get(f"/api/sessions/{sid}/record").status_code == 404  # the stub has none
+    assert api.get("/api/sessions/nope/record").status_code == 404

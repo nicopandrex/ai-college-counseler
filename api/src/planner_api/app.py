@@ -96,6 +96,9 @@ def create_app(opener: Opener = open_from_pdf, sample: Sample = open_sample) -> 
 
     def start(chat: ChatSession, welcome: str) -> dict[str, Any]:
         chat.list_schedules = False  # the canvas draws them
+        if started := chat.first_plan():
+            welcome += "\n\n" + started
+            chat.suggestions = []  # the page offers its own first ideas
         session_id = secrets.token_urlsafe(16)
         sessions[session_id] = _Live(chat)
         return {"id": session_id, "reply": welcome, "view": chat.view()}
@@ -103,6 +106,13 @@ def create_app(opener: Opener = open_from_pdf, sample: Sample = open_sample) -> 
     @app.get("/api/sessions/{session_id}")
     def view(session_id: str) -> dict[str, Any]:
         return live(session_id).chat.view()
+
+    @app.get("/api/sessions/{session_id}/record")
+    def record(session_id: str) -> dict[str, Any]:
+        found = live(session_id).chat.record
+        if found is None:
+            raise HTTPException(404, "There's no audit to show for this session.")
+        return found
 
     @app.get("/api/sessions/{session_id}/catalog")
     def catalog(session_id: str, q: str = "") -> dict[str, Any]:

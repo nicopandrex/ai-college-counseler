@@ -29,8 +29,16 @@ const config: Config = {
       },
       keyframes: {
         wiggle: { "0%, 100%": { transform: "rotate(-6deg)" }, "50%": { transform: "rotate(6deg)" } },
+        rise: { from: { opacity: "0", transform: "translateY(6px)" }, to: { opacity: "1", transform: "none" } },
+        bob: { "0%, 80%, 100%": { transform: "translateY(0)", opacity: "0.35" }, "40%": { transform: "translateY(-5px)", opacity: "1" } },
+        shimmer: { from: { backgroundPosition: "0 0" }, to: { backgroundPosition: "28px 0" } },
       },
-      animation: { wiggle: "wiggle 0.6s ease-in-out infinite" },
+      animation: {
+        wiggle: "wiggle 0.6s ease-in-out infinite",
+        rise: "rise 0.25s ease-out both",
+        bob: "bob 1.2s ease-in-out infinite",
+        shimmer: "shimmer 0.8s linear infinite",
+      },
     },
   },
   plugins: [],

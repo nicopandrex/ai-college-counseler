@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Audit } from "@/components/Audit";
 import { Canvas } from "@/components/Canvas";
 import { Catalog } from "@/components/Catalog";
 import { Chat, type Line } from "@/components/Chat";
+import { Loading } from "@/components/Loading";
 import { Doodle, type DoodleKind } from "@/components/palette";
 import { dropRule, sendMessage, startSample, startSession, type Turn, type View } from "@/lib/api";
 import { termName } from "@/lib/format";
@@ -17,14 +19,19 @@ function Spiral() {
     <div
       aria-hidden
       className="w-7 shrink-0 bg-desk"
-      style={{ backgroundImage: COIL, backgroundSize: "28px 30px", backgroundRepeat: "repeat-y" }}
+      style={{
+        backgroundImage: COIL,
+        backgroundSize: "28px 30px",
+        backgroundRepeat: "repeat-y",
+      }}
     />
   );
 }
 
-/** Phones show one page at a time (tabs at the bottom); from `lg` up, plan and chat sit side
- * by side as before. */
-type Pane = "plan" | "chat";
+/** Phones show one page at a time (tabs at the bottom); from `lg` up, the plan (or the audit)
+ * and the chat sit side by side. */
+type Pane = "plan" | "audit" | "chat";
+type Work = () => Promise<Turn & { id?: string }>;
 
 function useDesktop(): boolean {
   const [desktop, setDesktop] = useState(true);
@@ -48,12 +55,18 @@ export default function Home() {
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [pane, setPane] = useState<Pane>("chat");
   const [unread, setUnread] = useState<Pane | null>(null); // a phone tab with news not yet seen
+  const [opening, setOpening] = useState<{
+    kind: "pdf" | "sample";
+    name?: string;
+  } | null>(null);
+  const lastWork = useRef<Work | null>(null); // for "Try again" after a failed turn
   const desktop = useDesktop();
 
-  async function run(work: () => Promise<Turn & { id?: string }>, said?: string) {
+  async function run(work: Work, said?: string) {
     setBusy(true);
     setError(null);
-    if (said) setLines((l) => [...l, { who: "you", text: said }]);
+    lastWork.current = work;
+    setLines((l) => [...l.filter((x) => x.who !== "error"), ...(said ? [{ who: "you" as const, text: said }] : [])]);
     try {
       const turn = await work();
       if (turn.id) setSession(turn.id);
@@ -66,10 +79,28 @@ export default function Home() {
       if (pane === "plan") setUnread("chat");
       else if (plansChanged && turn.view.schedules.length > 0) setUnread("plan");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      if (session) {
+        setLines((l) => [...l, { who: "error", text: friendly(message) }]);
+        if (pane !== "chat") setUnread("chat");
+      } else {
+        setError(friendly(message));
+      }
     } finally {
       setBusy(false);
+      setOpening(null);
     }
+  }
+
+  function startOver() {
+    if (!window.confirm("Start over with a different audit? This plan and chat will be cleared.")) return;
+    setSession(null);
+    setView(null);
+    setLines([]);
+    setPicked(0);
+    setPane("chat");
+    setCatalogOpen(false);
+    setError(null);
   }
 
   if (!session || !view) {
@@ -77,8 +108,15 @@ export default function Home() {
       <Upload
         busy={busy}
         error={error}
-        onFile={(file) => void run(() => startSession(file))}
-        onSample={() => void run(startSample)}
+        opening={opening}
+        onFile={(file) => {
+          setOpening({ kind: "pdf", name: file.name });
+          void run(() => startSession(file));
+        }}
+        onSample={() => {
+          setOpening({ kind: "sample" });
+          void run(startSample);
+        }}
       />
     );
   }
@@ -89,6 +127,7 @@ export default function Home() {
   const scheduled = new Set(view.schedules[index]?.sections.map((s) => s.course) ?? []);
   const facts = view.facts;
 
+  const left: "plan" | "audit" = pane === "audit" ? "audit" : "plan"; // the big page beside the chat
   const show = (p: Pane) => {
     setCatalogOpen(false);
     setPane(p);
@@ -103,7 +142,9 @@ export default function Home() {
           ? "absolute inset-y-0 left-0 w-[430px] max-w-full border-r-2"
           : "fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] border-b-2"
       } ${catalogOpen ? "visible translate-x-0 shadow-[8px_0_0_rgba(39,48,74,0.10)]" : "invisible -translate-x-full"}`}
-      style={{ backgroundImage: "linear-gradient(transparent calc(1.75rem - 1px), #CFDDEB calc(1.75rem - 1px))" }}
+      style={{
+        backgroundImage: "linear-gradient(transparent calc(1.75rem - 1px), #CFDDEB calc(1.75rem - 1px))",
+      }}
     >
       <Catalog
         session={session}
@@ -146,15 +187,32 @@ export default function Home() {
             {facts.standing}
           </span>
         )}
-        {error && (
-          <p
-            role="alert"
-            className="tape relative w-full bg-hl-orange px-4 pb-2 pt-3 text-pen-red shadow-[2px_3px_0_rgba(39,48,74,0.14)] sm:ml-auto sm:w-auto sm:max-w-md"
-            style={{ transform: "rotate(1deg)" }}
+        <div className="ml-auto flex items-center gap-2">
+          <div className="hidden gap-1 lg:flex" role="tablist" aria-label="Show">
+            {(["plan", "audit"] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                role="tab"
+                aria-selected={left === p}
+                onClick={() => show(p)}
+                className={`sketch sketch-thin px-3 py-1 font-marker text-lg font-bold leading-none transition-colors ${
+                  left === p ? "bg-hl-yellow" : "bg-paper hover:bg-hl-yellow/50"
+                }`}
+              >
+                {p === "plan" ? "My plan" : "My audit"}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={startOver}
+            disabled={busy}
+            className="px-2 text-sm text-pencil underline decoration-dotted underline-offset-4 hover:text-pen-red disabled:opacity-40"
           >
-            {error}
-          </p>
-        )}
+            start over
+          </button>
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1 px-2 pb-2 lg:px-0 lg:pb-3 lg:pr-3">
@@ -172,21 +230,33 @@ export default function Home() {
         </button>
 
         <div
-          className={`${pane === "plan" ? "block" : "hidden"} sketch relative min-w-0 flex-1 overflow-hidden bg-paper shadow-[4px_5px_0_rgba(39,48,74,0.15)] lg:ml-1 lg:block`}
+          className={`${pane !== "chat" ? "block" : "hidden"} sketch relative min-w-0 flex-1 overflow-hidden bg-paper shadow-[4px_5px_0_rgba(39,48,74,0.15)] lg:ml-1 lg:block`}
         >
           {desktop && catalog}
           {desktop && catalogOpen && (
             <div className="absolute inset-0 z-10 bg-desk/40" onClick={() => setCatalogOpen(false)} aria-hidden />
           )}
-          <main className="thin-scroll h-full overflow-y-auto">
-            <Canvas
-              view={view}
-              index={index}
-              busy={busy}
-              onPick={setPicked}
-              onSend={send}
-              onDrop={(rule) => void run(() => dropRule(session, rule))}
-            />
+          {busy && left === "plan" && (
+            <div className="pointer-events-none absolute right-4 top-3 z-20 flex animate-rise items-center gap-2 rounded-full border-2 border-ink/70 bg-hl-yellow px-3 py-1 text-sm shadow-[2px_3px_0_rgba(39,48,74,0.14)]">
+              <Doodle kind="spiral" className="h-4 w-4 animate-spin" />
+              CourseBuddy is working…
+            </div>
+          )}
+          <main
+            className={`thin-scroll h-full overflow-y-auto transition-opacity ${busy && left === "plan" ? "opacity-70" : ""}`}
+          >
+            {left === "audit" ? (
+              <Audit session={session} facts={facts} />
+            ) : (
+              <Canvas
+                view={view}
+                index={index}
+                busy={busy}
+                onPick={setPicked}
+                onSend={send}
+                onDrop={(rule) => void run(() => dropRule(session, rule))}
+              />
+            )}
           </main>
         </div>
 
@@ -205,12 +275,13 @@ export default function Home() {
             busy={busy}
             onSend={send}
             onChoose={(n, text) => send(String(n), text)}
+            onRetry={() => lastWork.current && void run(lastWork.current)}
           />
         </aside>
       </div>
 
       {!desktop && catalog}
-      <nav className="grid shrink-0 grid-cols-3 gap-2 border-t-2 border-ink bg-paper px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 lg:hidden">
+      <nav className="grid shrink-0 grid-cols-4 gap-1.5 border-t-2 border-ink bg-paper px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 lg:hidden">
         <Tab
           icon="star"
           label="Plan"
@@ -218,6 +289,7 @@ export default function Home() {
           dot={unread === "plan"}
           onClick={() => show("plan")}
         />
+        <Tab icon="check" label="Audit" active={pane === "audit" && !catalogOpen} onClick={() => show("audit")} />
         <Tab icon="book" label="Catalog" active={catalogOpen} onClick={() => setCatalogOpen((o) => !o)} />
         <Tab
           icon="arrow"
@@ -255,20 +327,31 @@ function Tab({
       }`}
     >
       <Doodle kind={icon} className="h-4 w-4" strokeWidth={2.2} />
-      <span className="font-marker text-lg font-bold leading-none">{label}</span>
+      <span className="font-marker text-base font-bold leading-none sm:text-lg">{label}</span>
       {dot && <span className="absolute right-2 top-1.5 h-2.5 w-2.5 rounded-full bg-pen-red" aria-label="new" />}
     </button>
   );
 }
 
+/** Server errors, said the way a student would want to hear them. */
+function friendly(message: string): string {
+  if (/failed to fetch|networkerror|load failed/i.test(message)) {
+    return "I couldn't reach the server. Check your connection and try again.";
+  }
+  if (/\((5\d\d)\)/.test(message)) return "Something went wrong on my end. Try again in a moment.";
+  return message;
+}
+
 function Upload({
   busy,
   error,
+  opening,
   onFile,
   onSample,
 }: {
   busy: boolean;
   error: string | null;
+  opening: { kind: "pdf" | "sample"; name?: string } | null;
   onFile: (f: File) => void;
   onSample: () => void;
 }) {
@@ -286,7 +369,9 @@ function Upload({
         </div>
 
         <div className="sketch ruled pb-10 pl-14 pr-5 pt-8 shadow-[5px_6px_0_rgba(39,48,74,0.15)] sm:px-12 sm:pl-20">
-          <p className="font-marker text-2xl font-bold">CourseBuddy <span className="font-sans text-base font-normal text-pencil">· for UVM students</span></p>
+          <p className="font-marker text-2xl font-bold">
+            CourseBuddy <span className="font-sans text-base font-normal text-pencil">· for UVM students</span>
+          </p>
           <h1 className="mt-1 font-marker text-5xl font-bold leading-[0.95] sm:text-7xl">
             Plan my
             <br />
@@ -307,65 +392,69 @@ function Upload({
             ))}
           </ul>
 
-          <div className="relative mt-10">
-            <Doodle
-              kind="arrow"
-              className="absolute -left-12 -top-8 hidden h-10 w-10 rotate-[30deg] text-pen-blue sm:block"
-              strokeWidth={2}
-            />
-            <label
-              onDragOver={(e) => {
-                e.preventDefault();
-                setOver(true);
-              }}
-              onDragLeave={() => setOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setOver(false);
-                const file = e.dataTransfer.files[0];
-                if (file && !busy) onFile(file);
-              }}
-              className={`sketch sketch-dashed tape relative flex cursor-pointer flex-col items-center px-6 py-7 text-center transition-colors ${
-                over ? "bg-hl-yellow" : "bg-paper hover:bg-hl-yellow"
-              } ${busy ? "pointer-events-none" : ""}`}
-            >
-              <input
-                type="file"
-                accept="application/pdf"
-                className="sr-only"
-                disabled={busy}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) onFile(file);
-                }}
-              />
-              {busy ? (
-                <Doodle kind="spiral" className="h-9 w-9 animate-spin text-pen-blue" />
-              ) : (
-                <Doodle kind="upload" className="h-9 w-9 text-pen-blue" />
+          {opening ? (
+            <div className="mt-10">
+              <Loading kind={opening.kind} name={opening.name} />
+            </div>
+          ) : (
+            <>
+              <div className="relative mt-10">
+                <Doodle
+                  kind="arrow"
+                  className="absolute -left-12 -top-8 hidden h-10 w-10 rotate-[30deg] text-pen-blue sm:block"
+                  strokeWidth={2}
+                />
+                <label
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setOver(true);
+                  }}
+                  onDragLeave={() => setOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setOver(false);
+                    const file = e.dataTransfer.files[0];
+                    if (file && !busy) onFile(file);
+                  }}
+                  className={`sketch sketch-dashed tape relative flex cursor-pointer flex-col items-center px-6 py-7 text-center transition-colors ${
+                    over ? "bg-hl-yellow" : "bg-paper hover:bg-hl-yellow"
+                  } ${busy ? "pointer-events-none" : ""}`}
+                >
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    className="sr-only"
+                    disabled={busy}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) onFile(file);
+                    }}
+                  />
+                  <Doodle kind="upload" className="h-9 w-9 text-pen-blue" />
+                  <span className="mt-1 font-marker text-3xl font-bold leading-none">drop your audit PDF here</span>
+                  <span className="mt-1 text-pencil">or click to choose it · takes about a minute to read</span>
+                </label>
+              </div>
+              {error && (
+                <p className="mt-3 text-pen-red" role="alert">
+                  ! {error}
+                </p>
               )}
-              <span className="mt-1 font-marker text-3xl font-bold leading-none">
-                {busy ? "reading your audit…" : "drop your audit PDF here"}
-              </span>
-              <span className="mt-1 text-pencil">
-                {busy ? "up to a minute the first time" : "or click to choose it"}
-              </span>
-            </label>
-          </div>
-          {error && <p className="mt-3 text-pen-red" role="alert">! {error}</p>}
-          <button
-            type="button"
-            onClick={onSample}
-            disabled={busy}
-            className="sketch sketch-thin mt-5 flex w-full items-center justify-center gap-2 bg-hl-blue px-4 py-2.5 transition-colors hover:bg-hl-yellow disabled:opacity-50"
-          >
-            <Doodle kind="star" className="h-5 w-5" />
-            <span className="font-marker text-xl font-bold leading-none">no audit handy? try a sample student</span>
-            <Doodle kind="arrow" className="h-5 w-5" />
-          </button>
-          <p className="mt-1 text-center text-sm text-pencil">
-            A made-up sophomore CS major, with real UVM Spring 2027 classes.
-          </p>
+              <button
+                type="button"
+                onClick={onSample}
+                disabled={busy}
+                className="sketch sketch-thin mt-5 flex w-full items-center justify-center gap-2 bg-hl-blue px-4 py-2.5 transition-colors hover:bg-hl-yellow disabled:opacity-50"
+              >
+                <Doodle kind="star" className="h-5 w-5" />
+                <span className="font-marker text-xl font-bold leading-none">no audit handy? try a sample student</span>
+                <Doodle kind="arrow" className="h-5 w-5" />
+              </button>
+              <p className="mt-1 text-center text-sm text-pencil">
+                A made-up sophomore CS major, with real UVM Spring 2027 classes.
+              </p>
+            </>
+          )}
           <p className="mt-6 text-sm text-pencil">
             CourseBuddy reads your audit to plan with it and doesn&apos;t save it.
           </p>

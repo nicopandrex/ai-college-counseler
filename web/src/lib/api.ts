@@ -153,3 +153,47 @@ export function searchCatalog(session: string, query: string, signal?: AbortSign
   const q = encodeURIComponent(query);
   return call(CatalogSchema, `/api/sessions/${session}/catalog?q=${q}`, { signal });
 }
+
+const Status = z.enum(["done", "in_progress", "open"]);
+const RecordSchema = z.object({
+  programs: z.array(z.object({ type: z.string(), name: z.string() })),
+  catalog_year: z.string().nullable(),
+  gpa: z.number().nullable(),
+  blocks: z.array(
+    z.object({
+      title: z.string(),
+      status: Status,
+      requirements: z.array(
+        z.object({
+          title: z.string(),
+          status: Status,
+          depth: z.number(),
+          group: z.boolean(), // has its own rows below it
+          courses: z.array(z.string()),
+          still_needed: z.string().nullable(),
+        }),
+      ),
+    }),
+  ),
+  terms: z.array(
+    z.object({
+      term: z.string(),
+      courses: z.array(
+        z.object({
+          code: z.string(),
+          title: z.string().nullable(),
+          credits: z.number().nullable(),
+          grade: z.string().nullable(),
+          status: z.enum(["complete", "in_progress", "preregistered"]),
+        }),
+      ),
+    }),
+  ),
+  not_counted: z.array(z.object({ code: z.string(), reason: z.string().nullable() })),
+});
+export type AuditRecord = z.infer<typeof RecordSchema>;
+
+/** The audit as read: programs, every requirement's status, and courses by term. */
+export function getRecord(session: string): Promise<AuditRecord> {
+  return call(RecordSchema, `/api/sessions/${session}/record`, { method: "GET" });
+}

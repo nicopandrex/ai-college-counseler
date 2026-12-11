@@ -14,6 +14,7 @@ from planner_chat.translator import TranslatorContext
 from planner_ingest.bridge import remaining_amount, student_term, unplanned
 from planner_ingest.extraction import CreditTotalRule, ExtractedAudit, Requirement
 from planner_ingest.pipeline import PURPOSE, extract_audit
+from planner_ingest.record import audit_record
 from planner_ingest.state import Assumptions, derive_state
 from planner_ingest.uvm.parse import default_credit_range, load_capabilities, preferred_credit_range
 from planner_ingest.uvm.store import DATA, load_term, soc_term
@@ -137,6 +138,7 @@ def open_chat(
         out_of_scope_log,
         facts=facts(audit),
         what_if=what_if,
+        record=audit_record(audit, derive_state(audit)),
         phraser=phraser(term),
     )
 

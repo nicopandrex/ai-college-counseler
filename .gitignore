@@ -42,3 +42,4 @@ coverage/
 
 # Public demo link written by npm run share
 share-link.txt
+.next-check/

@@ -272,6 +272,23 @@ Running log. Resume from **Current status**. Newest log entries at the top.
   (UVM publishes no caps).
 
 ## Log
+- **2026-12-10 (product polish: chat, loading, My audit, first plan).** Owner asked for a
+  smoother, Claude-like chat and a cleaner product overall. Chat: the newest reply types out
+  (~1.5 s, tap to finish; off with reduced motion), replies render as paragraphs and lists
+  (server text untouched), bobbing-dots indicator whose label moves on as a turn runs long,
+  starter chips before the first message, auto-growing input that refocuses on desktop,
+  follows new text unless the student scrolled up, and failed turns show in the chat with
+  "Try again" (network/5xx errors in plain words). Upload: a step-by-step loading card with
+  an easing progress bar, elapsed time and rotating tips (one request, so the steps run on a
+  timer matched to typical durations; the bar never reaches 100% before the answer). New
+  "My audit" page (desktop header switch; phone tab): programs, catalog year, GPA, credit
+  bar, requirements grouped by program with done / in progress / still needed and the
+  courses the audit applied, a "only what I still need" filter, and courses by term with
+  grades. Served by `GET /api/sessions/{id}/record` from `planner_ingest.record`
+  (extraction + derive_state only). Sessions now open with a first plan
+  (`ChatSession.first_plan`: defaults only, no LLM) so the calendar isn't empty; the welcome
+  is split into paragraphs. Header has "start over". `next.config` takes NEXT_DIST_DIR so a
+  second copy can run beside `npm run dev` (used for headless-Chrome screenshots).
 - **2026-12-10 (nothing open on the audit is dropped).** Owner: the total must come from the
   audit (it does: the largest credit_total block's own count, nothing hardcoded) and every
   gen-ed and credit requirement must be accounted for. `student_term` silently skipped open
